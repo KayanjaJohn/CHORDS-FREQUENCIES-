@@ -4,9 +4,7 @@ const APP_SHELL = [
   './index.html',
   './manifest.webmanifest',
   './icons/chordflow.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icons/chordflow.svg'
 ];
 
 self.addEventListener('install', event => {
