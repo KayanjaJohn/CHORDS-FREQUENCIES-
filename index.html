@@ -461,6 +461,17 @@ const INSTRUMENTS = {
   altoSax: {name:'🎷 Alto Saxophone',type:'flute',soundfont:'alto_sax',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]}
 };
 
+// Keep older saved presets compatible with the expanded instrument catalogue.
+Object.assign(INSTRUMENTS, {
+  guitar: INSTRUMENTS.nylonGuitar,
+  strings: INSTRUMENTS.violin,
+  synth: INSTRUMENTS.softEP,
+  organ: INSTRUMENTS.churchOrgan,
+  bell: INSTRUMENTS.celesta,
+  bass: INSTRUMENTS.fingerBass,
+  flute: INSTRUMENTS.harmonica
+});
+
 let audioCtx = null;
 let masterGain = null;
 let reverbNode = null;
@@ -641,8 +652,14 @@ function saveToStorage() {
 function loadFromStorage() {
   try {
     let data = localStorage.getItem('chordflow_pro_presets');
-    if (data) presets = JSON.parse(data);
-  } catch(e) {}
+    if (data) {
+      const parsed = JSON.parse(data);
+      presets = Array.isArray(parsed) ? parsed.filter(p => p && typeof p === 'object' && Array.isArray(p.lines)) : [];
+    }
+  } catch(e) {
+    console.warn('Could not read saved presets; starting with an empty library.', e);
+    presets = [];
+  }
   renderPresets();
 }
 
@@ -664,7 +681,8 @@ function renderPresets() {
     let totalChords = p.lines.reduce(function(a, l) { return a + (l.chords ? l.chords.length : 0); }, 0);
     let mainLines = p.lines.filter(function(l) { return l.type !== 'backing'; }).length;
     let backLines = p.lines.filter(function(l) { return l.type === 'backing'; }).length;
-    let instName = INSTRUMENTS[p.instrument || 'piano'].name.split(' ').slice(1).join(' ');
+    let instrument = INSTRUMENTS[p.instrument || 'piano'] || INSTRUMENTS.piano;
+    let instName = instrument.name.split(' ').slice(1).join(' ');
     return '<div class="preset-item ' + (i===currentPresetIndex?'active':'') + '" onclick="loadPreset(' + i + ')">' +
       '<div>' +
         '<div class="preset-name">' + p.name + '</div>' +
@@ -756,10 +774,9 @@ function createPreset() {
   let preset = {name:name, lines:[], bpm:120, instrument:'piano', pitch:0, sustain:50, reverb:30, ambient:20, backingVol:60, created:Date.now()};
   presets.push(preset);
   saveToStorage();
-  renderPresets();
-  closeModal('createModal');
   currentPresetIndex = presets.length - 1;
   currentPreset = preset;
+  renderPresets();
   loadEditor();
   showToast('Preset created!');
 }
@@ -1444,6 +1461,74 @@ if (presets.length === 0) {
   saveToStorage();
   renderPresets();
 }
+
+// Add a useful starter library even when the user already has older saved presets.
+(function seedStarterLibrary() {
+  const demos = [
+    {
+      name: '🎹 Demo: Worship Ballad',
+      lines: [
+        {type:'main', chords:['G','D','Em','C'], loops:[2,2,2,2]},
+        {type:'main', chords:['C','G','D','Em'], loops:[2,2,2,2]},
+        {type:'backing', chords:['G','D','Em','C'], loops:[1,1,1,1]}
+      ],
+      bpm: 74, instrument:'piano', pitch:0, sustain:65, reverb:55, ambient:25, backingVol:45
+    },
+    {
+      name: '🎸 Demo: Acoustic Folk',
+      lines: [
+        {type:'main', chords:['C','G','Am','F'], loops:[2,2,2,2]},
+        {type:'backing', chords:['C','G','Am','F'], loops:[1,1,1,1]}
+      ],
+      bpm: 96, instrument:'nylonGuitar', pitch:0, sustain:50, reverb:25, ambient:15, backingVol:55
+    },
+    {
+      name: '🎷 Demo: Smooth Jazz',
+      lines: [
+        {type:'main', chords:['Dm7','G7','Cmaj7','Am7'], loops:[2,2,2,2]},
+        {type:'backing', chords:['Fmaj7','Em7','Dm7','G7'], loops:[1,1,1,1]}
+      ],
+      bpm: 108, instrument:'altoSax', pitch:0, sustain:55, reverb:45, ambient:20, backingVol:40
+    },
+    {
+      name: '🎻 Demo: Cinematic Strings',
+      lines: [
+        {type:'main', chords:['Am','F','C','G'], loops:[2,2,2,2]},
+        {type:'backing', chords:['F','C','G','Am'], loops:[1,1,1,1]}
+      ],
+      bpm: 82, instrument:'violin', pitch:0, sustain:75, reverb:65, ambient:35, backingVol:45
+    },
+    {
+      name: '🎹 Demo: R&B Electric Keys',
+      lines: [
+        {type:'main', chords:['Fmaj7','Em7','Am7','G'], loops:[2,2,2,2]},
+        {type:'backing', chords:['Dm7','G7','Cmaj7','Cmaj7'], loops:[1,1,1,1]}
+      ],
+      bpm: 88, instrument:'electricPiano', pitch:0, sustain:60, reverb:40, ambient:20, backingVol:45
+    },
+    {
+      name: '🎸 Demo: Funk Bass Groove',
+      lines: [
+        {type:'main', chords:['Am7','Am7','Dm7','E7'], loops:[2,2,2,2]},
+        {type:'backing', chords:['A','A','D','E'], loops:[1,1,1,1]}
+      ],
+      bpm: 112, instrument:'fingerBass', pitch:0, sustain:45, reverb:15, ambient:10, backingVol:50
+    }
+  ];
+  let changed = false;
+  demos.forEach(function(demo) {
+    if (!presets.some(function(p) { return p.name === demo.name; })) {
+      demo.created = Date.now();
+      presets.push(demo);
+      changed = true;
+    }
+  });
+  if (changed) {
+    saveToStorage();
+    renderPresets();
+  }
+})();
+
 </script>
 
 <script>
