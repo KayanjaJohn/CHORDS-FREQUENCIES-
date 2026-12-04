@@ -1392,15 +1392,26 @@ async function exportAudio() {
     const sustain = Math.max(0.05, Math.min(1, Number(preset.sustain ?? 50) / 100));
     chordEvents.forEach(event => {
       const chordGain = event.backing ? backingVolumeValue : 1;
-      parseChord(event.chord).forEach(freq => {
-        const midiNote = 69 + 12 * Math.log2(freq / 440) + pitchCents / 100;
-        player.play(midiNote, event.time + 0.03, {
-          duration:Math.max(0.08,event.duration),
-          gain:0.82 * chordGain,
-          attack:0.015,
+      const notes = parseChord(event.chord).sort((a,b)=>a-b);
+      const pattern = event.backing ? 'block' : (preset.performancePattern || 'block');
+      let sequence = notes.map((_,i)=>i), step = 0;
+      if (pattern==='fingerpick') { sequence=[0,Math.min(2,notes.length-1),Math.min(3,notes.length-1),Math.min(4,notes.length-1),Math.min(3,notes.length-1),Math.min(2,notes.length-1)]; step=Math.min(0.16,event.duration/8); }
+      else if (pattern==='arpeggio') { sequence=[...notes.keys(),...notes.keys().slice(0,-1).reverse()]; step=Math.min(0.16,event.duration/Math.max(8,sequence.length+2)); }
+      else if (pattern==='alternate') step=Math.min(0.12,event.duration/Math.max(8,sequence.length+2));
+      else if (pattern==='travis') { sequence=[0,Math.min(2,notes.length-1),Math.min(1,notes.length-1),Math.min(2,notes.length-1)]; step=Math.min(0.16,event.duration/8); }
+      else if (pattern==='tremolo') { sequence=Array.from({length:Math.max(2,Math.floor(Math.min(event.duration,0.8)/0.08))},()=>notes.length-1); step=0.08; }
+      else if (pattern==='muted') step=0.012;
+      sequence.forEach((noteIndex,i) => {
+        if (!notes.length) return;
+        const midiNote = 69 + 12 * Math.log2(notes[noteIndex] / 440) + pitchCents / 100;
+        const noteTime = event.time + 0.03 + i*step;
+        player.play(midiNote, noteTime, {
+          duration:pattern==='muted'?0.16:Math.max(0.08,event.duration-i*step),
+          gain:Math.min(1,0.82*chordGain*(i===0?1:0.82)),
+          attack:pattern==='muted'?0.003:0.015,
           decay:0.18,
-          sustain:sustain,
-          release:Math.min(1.8, (instrument.release || 0.8))
+          sustain:pattern==='muted'?0.25:sustain,
+          release:pattern==='muted'?0.12:Math.min(1.8,(instrument.release||0.8))
         });
       });
     });
