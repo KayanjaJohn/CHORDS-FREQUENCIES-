@@ -40,10 +40,9 @@
   const originalTogglePlay = window.togglePlay;
   const originalSelectInstrument = window.selectInstrument;
 
-  function noteNameFromFrequency(freq) {
-    const midi = Math.round(69 + 12 * Math.log2(freq / 440));
-    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    return names[(midi % 12 + 12) % 12] + (Math.floor(midi / 12) - 1);
+  function midiNoteFromFrequency(freq, cents) {
+    // Fractional MIDI notes preserve the original sampled instrument while applying fine tuning.
+    return 69 + 12 * Math.log2(freq / 440) + (Number(cents) || 0) / 100;
   }
 
   async function loadInstrument(key) {
@@ -76,14 +75,17 @@
   }
 
   window.scheduleChord = function (frequencies, startTime, duration, isBacking) {
-    if (!activePlayer || Math.abs(pitchShift || 0) > 0.5) {
-      return originalScheduleChord(frequencies, startTime, duration, isBacking);
-    }
-    const volume = isBacking ? (backingVolume || 0.6) : 1;
+    if (!activePlayer) return originalScheduleChord(frequencies, startTime, duration, isBacking);
+    const volume = isBacking ? (backingVolume ?? 0.6) : 1;
     frequencies.forEach(function (frequency) {
-      activePlayer.play(noteNameFromFrequency(frequency), startTime, {
+      const midiNote = midiNoteFromFrequency(frequency, pitchShift);
+      activePlayer.play(midiNote, startTime, {
         duration: Math.max(0.08, duration),
-        gain: 0.22 * volume
+        gain: 0.62 * volume,
+        attack: 0.015,
+        decay: 0.18,
+        sustain: 0.75,
+        release: 0.8
       });
     });
   };
