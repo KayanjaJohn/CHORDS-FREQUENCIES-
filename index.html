@@ -486,7 +486,7 @@ function initAudio() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     masterGain = audioCtx.createGain();
-    masterGain.gain.value = 0.35;
+    masterGain.gain.value = 0.78;
 
     reverbNode = audioCtx.createConvolver();
     let reverbLen = Math.floor(audioCtx.sampleRate * 2.5);
@@ -504,11 +504,19 @@ function initAudio() {
     dryGain.gain.value = 1 - reverbLevel;
     wetGain.gain.value = reverbLevel;
 
+    const outputCompressor = audioCtx.createDynamicsCompressor();
+    outputCompressor.threshold.value = -12;
+    outputCompressor.knee.value = 14;
+    outputCompressor.ratio.value = 4;
+    outputCompressor.attack.value = 0.004;
+    outputCompressor.release.value = 0.22;
     masterGain.connect(dryGain);
     masterGain.connect(wetGain);
     wetGain.connect(reverbNode);
-    dryGain.connect(audioCtx.destination);
-    reverbNode.connect(audioCtx.destination);
+    dryGain.connect(outputCompressor);
+    reverbNode.connect(outputCompressor);
+    outputCompressor.connect(audioCtx.destination);
+    masterGain.outputCompressor = outputCompressor;
 
     masterGain.dryGain = dryGain;
     masterGain.wetGain = wetGain;
@@ -1294,124 +1302,131 @@ function importJSON() {
 }
 
 // ==================== AUDIO EXPORT ====================
-function exportAudio() {
-  if (!currentPreset || currentPreset.lines.length === 0) { showToast('No preset to export'); return; }
-  showToast('Generating WAV... this may take a moment');
-
-  setTimeout(function() {
-    let sampleRate = 44100;
-    let beatDuration = 60 / (currentPreset.bpm || 120);
-    let inst = INSTRUMENTS[currentPreset.instrument || 'piano'];
-    let pitchMult = Math.pow(2, (currentPreset.pitch || 0) / 1200);
-    let sus = (currentPreset.sustain || 50) / 100;
-    let amb = (currentPreset.ambient || 20) / 100;
-    let bvol = (currentPreset.backingVol || 60) / 100;
-
-    let lines = currentPreset.lines;
-    let mainIndices = [];
-    let backIndices = [];
-    lines.forEach(function(l, i) { if (l.type === 'backing') backIndices.push(i); else mainIndices.push(i); });
-    if (mainIndices.length === 0) mainIndices = lines.map(function(l, i) { return i; });
-
-    let totalChords = 0;
-    mainIndices.forEach(function(mi) {
-      let line = lines[mi];
-      let loops = line.loops || line.chords.map(function() { return 1; });
-      line.chords.forEach(function(c, ci) { totalChords += (loops[ci] || 1); });
-    });
-
-    let chordDuration = beatDuration * 2;
-    let totalSeconds = totalChords * chordDuration;
-    let totalSamples = Math.ceil(totalSeconds * sampleRate);
-    let buffer = new Float32Array(totalSamples);
-
-    function renderChordAt(freqs, startSample, durSamples, volMult) {
-      if (!volMult) volMult = 1.0;
-      let dur = durSamples / sampleRate;
-      let atk = Math.min(inst.attack, dur * 0.15);
-      let dcy = Math.min(inst.decay, dur * 0.25);
-      let hold = dur - atk - dcy;
-      if (hold < 0) { hold = dur * 0.3; atk = dur * 0.1; dcy = dur * 0.15; }
-      let rel = Math.min(inst.release * (0.5 + sus), dur * 0.6);
-
-      for (let s = 0; s < durSamples && (startSample + s) < totalSamples; s++) {
-        let t = s / sampleRate;
-        let val = 0;
-        freqs.forEach(function(freq, fi) {
-          inst.harmonics.forEach(function(amp, hi) {
-            if (amp < 0.01) return;
-            let f = freq * (hi + 1);
-            let env = 1;
-            let peakVol = amp * 0.25 * volMult / freqs.length;
-            let susVol = peakVol * sus;
-            if (t < atk) env = t / atk;
-            else if (t < atk + dcy) env = 1 - (1 - sus) * ((t - atk) / dcy);
-            else if (t < atk + dcy + hold) env = sus;
-            else env = sus * Math.exp(-5 * (t - atk - dcy - hold) / rel);
-            val += amp * env * Math.sin(2 * Math.PI * f * t) / freqs.length;
-          });
+async function exportAudio() {
+  if (!currentPreset || !currentPreset.lines || currentPreset.lines.length === 0) {
+    showToast('No preset to export'); return;
+  }
+  if (!window.Soundfont || !window.OfflineAudioContext) {
+    showToast('Sample-based WAV export is not supported by this browser'); return;
+  }
+  const preset = JSON.parse(JSON.stringify(currentPreset));
+  const instrumentKey = preset.instrument || 'piano';
+  const instrument = INSTRUMENTS[instrumentKey] || INSTRUMENTS.piano;
+  const sampleRate = 44100;
+  const beatDuration = 60 / (preset.bpm || 120);
+  const lines = preset.lines;
+  const mainIndices = [];
+  const backIndices = [];
+  lines.forEach((line, index) => {
+    if (line.type === 'backing') backIndices.push(index);
+    else mainIndices.push(index);
+  });
+  if (!mainIndices.length) lines.forEach((line, index) => mainIndices.push(index));
+  const chordEvents = [];
+  let cursor = 0;
+  mainIndices.forEach(mi => {
+    const line = lines[mi];
+    const loops = line.loops || (line.chords || []).map(() => 1);
+    (line.chords || []).forEach((chord, ci) => {
+      const count = Math.max(1, Math.min(16, Number(loops[ci]) || 1));
+      const durationScale = line.durations && Number(line.durations[ci]) > 0 ? Number(line.durations[ci]) : 1;
+      const chordDuration = beatDuration * 2 * durationScale;
+      for (let loop = 0; loop < count; loop++) {
+        chordEvents.push({chord, time:cursor, duration:chordDuration, backing:false, chordIndex:ci});
+        backIndices.forEach(bi => {
+          const backingLine = lines[bi];
+          if (backingLine.chords && backingLine.chords.length) {
+            const backingChord = backingLine.chords[ci % backingLine.chords.length];
+            chordEvents.push({chord:backingChord,time:cursor,duration:chordDuration,backing:true});
+          }
         });
-
-        if (amb > 0.01) {
-          freqs.forEach(function(freq) {
-            let af = freq * 1.5;
-            let aenv = 1;
-            let aatk = Math.min(0.3, dur * 0.2);
-            if (t < aatk) aenv = t / aatk;
-            else if (t > dur * 0.5) aenv = Math.exp(-3 * (t - dur * 0.5));
-            else aenv = 0.5;
-            val += amb * 0.1 * aenv * Math.sin(2 * Math.PI * af * t) / freqs.length;
-          });
-        }
-
-        buffer[startSample + s] += val * 0.3 * volMult;
+        cursor += chordDuration;
       }
+    });
+  });
+  const tail = Math.max(2.5, (instrument.release || 1) + 1.5);
+  const totalSeconds = Math.max(1, cursor + tail);
+  const frameCount = Math.ceil(totalSeconds * sampleRate);
+  showToast('Loading ' + instrument.name + ' samples for WAV export…');
+  try {
+    const offline = new OfflineAudioContext(2, frameCount, sampleRate);
+    const master = offline.createGain();
+    master.gain.value = 0.78;
+    const dry = offline.createGain();
+    const wet = offline.createGain();
+    const reverb = offline.createConvolver();
+    const reverbLength = Math.floor(sampleRate * 2.5);
+    const impulse = offline.createBuffer(2, reverbLength, sampleRate);
+    const reverbAmount = Math.max(0, Math.min(0.85, (Number(preset.reverb ?? 30) / 100)));
+    for (let channel = 0; channel < 2; channel++) {
+      const data = impulse.getChannelData(channel);
+      for (let i = 0; i < reverbLength; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / reverbLength, 2);
     }
-
-    let sampleIdx = 0;
-    let loopSamples = Math.ceil(chordDuration * sampleRate);
-    mainIndices.forEach(function(mi) {
-      let line = lines[mi];
-      let loops = line.loops || line.chords.map(function() { return 1; });
-      line.chords.forEach(function(chord, ci) {
-        let loopCount = loops[ci] || 1;
-        let freqs = parseChord(chord).map(function(f) { return f * pitchMult; });
-        for (let l = 0; l < loopCount; l++) {
-          renderChordAt(freqs, sampleIdx, loopSamples, 1.0);
-
-          backIndices.forEach(function(bi) {
-            let bline = lines[bi];
-            if (bline.chords && bline.chords.length > 0) {
-              let bChordIdx = ci % bline.chords.length;
-              let bChord = bline.chords[bChordIdx];
-              let bFreqs = parseChord(bChord).map(function(f) { return f * pitchMult; });
-              renderChordAt(bFreqs, sampleIdx, loopSamples, bvol);
-            }
-          });
-
-          sampleIdx += loopSamples;
-        }
+    reverb.buffer = impulse;
+    dry.gain.value = 1 - reverbAmount;
+    wet.gain.value = reverbAmount;
+    const compressor = offline.createDynamicsCompressor();
+    compressor.threshold.value = -12;
+    compressor.knee.value = 14;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.004;
+    compressor.release.value = 0.22;
+    master.connect(dry);
+    master.connect(wet);
+    dry.connect(compressor);
+    wet.connect(reverb);
+    reverb.connect(compressor);
+    compressor.connect(offline.destination);
+    const player = await Soundfont.instrument(offline, instrument.soundfont || 'acoustic_grand_piano', {
+      soundfont:'MusyngKite', destination:master
+    });
+    const pitchCents = Number(preset.pitch) || 0;
+    const backingVolumeValue = Math.max(0, Math.min(1, (Number(preset.backingVol ?? 60) / 100)));
+    const sustain = Math.max(0.05, Math.min(1, Number(preset.sustain ?? 50) / 100));
+    chordEvents.forEach(event => {
+      const chordGain = event.backing ? backingVolumeValue : 1;
+      parseChord(event.chord).forEach(freq => {
+        const midiNote = 69 + 12 * Math.log2(freq / 440) + pitchCents / 100;
+        player.play(midiNote, event.time + 0.03, {
+          duration:Math.max(0.08,event.duration),
+          gain:0.62 * chordGain,
+          attack:0.015,
+          decay:0.18,
+          sustain:sustain,
+          release:Math.min(1.8, (instrument.release || 0.8))
+        });
       });
     });
-
-    let wavBuffer = new ArrayBuffer(44 + buffer.length * 2);
-    let view = new DataView(wavBuffer);
-    function writeString(offset, str) { for(let i=0;i<str.length;i++) view.setUint8(offset+i,str.charCodeAt(i)); }
-    writeString(0,'RIFF');view.setUint32(4,36+buffer.length*2,true);writeString(8,'WAVE');writeString(12,'fmt ');
-    view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,sampleRate,true);
-    view.setUint32(28,sampleRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);writeString(36,'data');
-    view.setUint32(40,buffer.length*2,true);
-    for(let i=0;i<buffer.length;i++) view.setInt16(44+i*2,Math.max(-1,Math.min(1,buffer[i]))*0x7FFF,true);
-
-    let blob = new Blob([wavBuffer], {type:'audio/wav'});
-    let url = URL.createObjectURL(blob);
-    let a = document.createElement('a');
-    a.href = url;
-    a.download = (currentPreset.name.replace(/[^a-z0-9]/gi,'_') || 'preset') + '.wav';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('WAV exported!');
-  }, 100);
+    showToast('Rendering the same sampled instruments to WAV…');
+    const rendered = await offline.startRendering();
+    const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
+    const wavBuffer = new ArrayBuffer(44 + frameCount * 4);
+    const view = new DataView(wavBuffer);
+    const writeString = (offset,str) => { for(let i=0;i<str.length;i++) view.setUint8(offset+i,str.charCodeAt(i)); };
+    writeString(0,'RIFF'); view.setUint32(4,36+frameCount*4,true); writeString(8,'WAVE'); writeString(12,'fmt ');
+    view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,2,true);
+    view.setUint32(24,sampleRate,true); view.setUint32(28,sampleRate*4,true);
+    view.setUint16(32,4,true); view.setUint16(34,16,true); writeString(36,'data'); view.setUint32(40,frameCount*4,true);
+    let offset=44;
+    for(let i=0;i<frameCount;i++){
+      for(let ch=0;ch<2;ch++){
+        const sample=Math.max(-1,Math.min(1,channels[ch][i]));
+        view.setInt16(offset,sample<0?sample*0x8000:sample*0x7FFF,true);
+        offset+=2;
+      }
+    }
+    const blob = new Blob([wavBuffer],{type:'audio/wav'});
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href=url;
+    anchor.download=(preset.name.replace(/[^a-z0-9]/gi,'_')||'chordflow_preset')+'.wav';
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    showToast('WAV exported with ' + instrument.name + ' samples!');
+  } catch(error) {
+    console.error('ChordFlow sample WAV export failed:',error);
+    showToast('WAV export failed: ' + (error.message || 'sample rendering error'));
+  }
 }
 
 function clearAllData() {
