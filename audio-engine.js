@@ -27,7 +27,7 @@
   }
 
   async function loadInstrument(key) {
-    if (!window.Soundfont || !window.audioCtx) return null;
+    if (!window.Soundfont || !audioCtx) return null;
     if (players[key]) {
       activePlayer = players[key];
       return activePlayer;
@@ -37,9 +37,9 @@
     const status = document.getElementById('playerStatus');
     if (status) status.textContent = 'Loading realistic instrument samples…';
     try {
-      const player = await window.Soundfont.instrument(window.audioCtx, sampleNames[key] || 'acoustic_grand_piano', {
+      const player = await window.Soundfont.instrument(audioCtx, sampleNames[key] || 'acoustic_grand_piano', {
         soundfont: 'MusyngKite',
-        destination: window.masterGain
+        destination: masterGain
       });
       players[key] = player;
       activePlayer = player;
@@ -55,10 +55,10 @@
   }
 
   window.scheduleChord = function (frequencies, startTime, duration, isBacking) {
-    if (!activePlayer || Math.abs(window.pitchShift || 0) > 0.5) {
+    if (!activePlayer || Math.abs(pitchShift || 0) > 0.5) {
       return originalScheduleChord(frequencies, startTime, duration, isBacking);
     }
-    const volume = isBacking ? (window.backingVolume || 0.6) : 1;
+    const volume = isBacking ? (backingVolume || 0.6) : 1;
     frequencies.forEach(function (frequency) {
       activePlayer.play(noteNameFromFrequency(frequency), startTime, {
         duration: Math.max(0.08, duration),
@@ -69,14 +69,14 @@
 
   window.selectInstrument = function (key) {
     originalSelectInstrument(key);
-    if (window.audioCtx) loadInstrument(key);
+    if (audioCtx) loadInstrument(key);
   };
 
   window.togglePlay = async function () {
-    if (window.isPlaying) return originalTogglePlay();
-    if (!window.currentPreset || !window.currentPreset.lines.length) return originalTogglePlay();
-    window.initAudio();
-    await loadInstrument(window.currentInstrument || 'piano');
+    if (isPlaying) return originalTogglePlay();
+    if (!currentPreset || !currentPreset.lines.length) return originalTogglePlay();
+    initAudio();
+    await loadInstrument(currentInstrument || 'piano');
     return originalTogglePlay();
   };
 
