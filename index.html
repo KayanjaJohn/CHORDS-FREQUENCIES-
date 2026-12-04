@@ -311,7 +311,8 @@ Loop <span id="currentLoop">0</span> / <span id="totalLoop">0</span>
 <button class="modal-close" onclick="closeModal('instrumentModal')">&times;</button>
 <div class="modal-title">🎸 Select Instrument</div>
 <div class="instrument-select" id="instrumentList"></div>
-<div style="margin-top:14px"><label for="performancePattern" style="display:block;color:#aab2d5;font-size:.85rem;margin-bottom:6px">🎸 Performance / plucking style</label><select id="performancePattern" onchange="setPerformancePattern(this.value)" style="width:100%;padding:11px;border-radius:8px;background:#10101d;color:#fff;border:1px solid #343454"><option value="block">Play chord together</option><option value="fingerpick">Fingerpicking</option><option value="arpeggio">Arpeggio</option><option value="alternate">Alternate picking</option><option value="travis">Travis-style alternating bass</option><option value="tremolo">Tremolo roll</option><option value="pinch">Pinch</option><option value="muted">Muted / short plucks</option></select><p style="color:#8992b5;font-size:.75rem;margin:6px 0">Performance patterns can be used across instruments, with string-style articulations adapted where applicable.</p></div>\n<div id="instrumentLoadStatus" role="status" aria-live="polite" style="margin-top:12px;padding:10px;border-radius:8px;background:#10101d;color:#aab2d5;font-size:.85rem">Choose an instrument. Samples load when you press Play; the first download needs internet.</div>
+<div style="margin-top:14px"><label for="performancePattern" style="display:block;color:#aab2d5;font-size:.85rem;margin-bottom:6px">🎸 Performance / plucking style</label><select id="performancePattern" onchange="setPerformancePattern(this.value)" style="width:100%;padding:11px;border-radius:8px;background:#10101d;color:#fff;border:1px solid #343454"><option value="block">Play chord together</option><option value="fingerpick">Fingerpicking</option><option value="arpeggio">Arpeggio</option><option value="alternate">Alternate picking</option><option value="travis">Travis-style alternating bass</option><option value="tremolo">Tremolo roll</option><option value="pinch">Pinch</option><option value="muted">Muted / short plucks</option></select><p style="color:#8992b5;font-size:.75rem;margin:6px 0">Performance patterns can be used across instruments, with string-style articulations adapted where applicable.</p></div>
+<div id="instrumentLoadStatus" role="status" aria-live="polite" style="margin-top:12px;padding:10px;border-radius:8px;background:#10101d;color:#aab2d5;font-size:.85rem">Choose an instrument. Samples load when you press Play; the first download needs internet.</div>
 <div class="btn-group">
 <button class="btn btn-success" onclick="closeModal('instrumentModal')">Done</button>
 </div>
@@ -1017,7 +1018,8 @@ function setPerformancePattern(pattern) {
   saveToStorage();
   showToast('Performance style: ' + currentPreset.performancePattern);
 }
-\nfunction selectInstrument(key) {
+
+function selectInstrument(key) {
   currentInstrument = key;
   if (currentPreset) currentPreset.instrument = key;
   renderInstruments();
