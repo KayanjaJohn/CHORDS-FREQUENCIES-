@@ -57,10 +57,10 @@
     const status = document.getElementById('playerStatus') || document.getElementById('instrumentLoadStatus');
     if (status) status.textContent = 'Downloading instrument samples…';
     try {
-      loadingPromises[key] = window.Soundfont.instrument(audioCtx, sampleNames[key] || 'acoustic_grand_piano', {
+      const player = await (loadingPromises[key] = window.Soundfont.instrument(audioCtx, sampleNames[key] || 'acoustic_grand_piano', {
         soundfont: 'MusyngKite',
         destination: masterGain
-      }));
+      })); 
       players[key] = player;
       activePlayer = player;
       if (status) status.textContent = '✓ ' + (key.replace(/([A-Z])/g,' $1')) + ' sample instrument ready';
