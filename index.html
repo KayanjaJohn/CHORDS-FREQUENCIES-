@@ -311,7 +311,7 @@ Loop <span id="currentLoop">0</span> / <span id="totalLoop">0</span>
 <button class="modal-close" onclick="closeModal('instrumentModal')">&times;</button>
 <div class="modal-title">🎸 Select Instrument</div>
 <div class="instrument-select" id="instrumentList"></div>
-<div id="instrumentLoadStatus" role="status" aria-live="polite" style="margin-top:12px;padding:10px;border-radius:8px;background:#10101d;color:#aab2d5;font-size:.85rem">Choose an instrument. Samples load when you press Play; the first download needs internet.</div>
+<div style="margin-top:14px"><label for="performancePattern" style="display:block;color:#aab2d5;font-size:.85rem;margin-bottom:6px">🎸 Performance / plucking style</label><select id="performancePattern" onchange="setPerformancePattern(this.value)" style="width:100%;padding:11px;border-radius:8px;background:#10101d;color:#fff;border:1px solid #343454"><option value="block">Play chord together</option><option value="fingerpick">Fingerpicking</option><option value="arpeggio">Arpeggio</option><option value="alternate">Alternate picking</option><option value="travis">Travis-style alternating bass</option><option value="tremolo">Tremolo roll</option><option value="pinch">Pinch</option><option value="muted">Muted / short plucks</option></select><p style="color:#8992b5;font-size:.75rem;margin:6px 0">Performance patterns can be used across instruments, with string-style articulations adapted where applicable.</p></div>\n<div id="instrumentLoadStatus" role="status" aria-live="polite" style="margin-top:12px;padding:10px;border-radius:8px;background:#10101d;color:#aab2d5;font-size:.85rem">Choose an instrument. Samples load when you press Play; the first download needs internet.</div>
 <div class="btn-group">
 <button class="btn btn-success" onclick="closeModal('instrumentModal')">Done</button>
 </div>
@@ -458,7 +458,12 @@ const INSTRUMENTS = {
   cello: {name:'🎻 Cello',type:'strings',soundfont:'cello',attack:0.1,decay:0.4,sustain:0.6,release:1.2,harmonics:[1,0.4,0.2,0.1,0.05]},
   pizzStrings: {name:'🎻 Pizzicato Strings',type:'strings',soundfont:'pizzicato_strings',attack:0.1,decay:0.4,sustain:0.6,release:1.2,harmonics:[1,0.4,0.2,0.1,0.05]},
   trumpet: {name:'🎺 Trumpet',type:'flute',soundfont:'trumpet',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
-  altoSax: {name:'🎷 Alto Saxophone',type:'flute',soundfont:'alto_sax',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]}
+  altoSax: {name:'🎷 Alto Saxophone',type:'flute',soundfont:'alto_sax',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  xylophone: {name:'🪇 Xylophone',type:'bell',soundfont:'xylophone',attack:0.005,decay:0.3,sustain:0.05,release:0.7,harmonics:[1,0.5,0.25,0.12]},
+  glockenspiel: {name:'✨ Glockenspiel',type:'bell',soundfont:'glockenspiel',attack:0.005,decay:0.4,sustain:0.04,release:1.1,harmonics:[1,0.65,0.3,0.15]},
+  tubularBells: {name:'🔔 Tubular Bells',type:'bell',soundfont:'tubular_bells',attack:0.01,decay:0.5,sustain:0.1,release:2.0,harmonics:[1,0.5,0.25,0.12]},
+  kalimba: {name:'🎶 Kalimba',type:'bell',soundfont:'kalimba',attack:0.005,decay:0.25,sustain:0.08,release:0.8,harmonics:[1,0.4,0.2,0.1]},
+  steelDrums: {name:'🥁 Steel Drums',type:'bell',soundfont:'steel_drums',attack:0.005,decay:0.4,sustain:0.08,release:0.9,harmonics:[1,0.5,0.25,0.12]}
 };
 
 // Keep older saved presets compatible with the expanded instrument catalogue.
@@ -486,7 +491,7 @@ function initAudio() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     masterGain = audioCtx.createGain();
-    masterGain.gain.value = 0.78;
+    masterGain.gain.value = 0.92;
 
     reverbNode = audioCtx.createConvolver();
     let reverbLen = Math.floor(audioCtx.sampleRate * 2.5);
@@ -806,6 +811,8 @@ function loadEditor() {
   bpm = currentPreset.bpm || 120;
   pitchShift = currentPreset.pitch || 0;
   currentInstrument = currentPreset.instrument || 'piano';
+  const patternControl = document.getElementById('performancePattern');
+  if (patternControl) patternControl.value = currentPreset.performancePattern || 'block';
   sustainLevel = (currentPreset.sustain || 50) / 100;
   reverbLevel = (currentPreset.reverb || 30) / 100;
   ambientLevel = (currentPreset.ambient || 20) / 100;
@@ -1003,7 +1010,7 @@ function showEffects() {
   document.getElementById('effectsModal').classList.add('active');
 }
 
-function selectInstrument(key) {
+function setPerformancePattern(pattern) {\n  const allowed = ['block','fingerpick','arpeggio','alternate','travis','tremolo','pinch','muted'];\n  currentPreset.performancePattern = allowed.includes(pattern) ? pattern : 'block';\n  saveToStorage();\n  showToast('Performance style: ' + pattern);\n}\n\nfunction selectInstrument(key) {
   currentInstrument = key;
   if (currentPreset) currentPreset.instrument = key;
   renderInstruments();
@@ -1351,7 +1358,7 @@ async function exportAudio() {
   try {
     const offline = new OfflineAudioContext(2, frameCount, sampleRate);
     const master = offline.createGain();
-    master.gain.value = 0.78;
+    master.gain.value = 0.92;
     const dry = offline.createGain();
     const wet = offline.createGain();
     const reverb = offline.createConvolver();
@@ -1389,7 +1396,7 @@ async function exportAudio() {
         const midiNote = 69 + 12 * Math.log2(freq / 440) + pitchCents / 100;
         player.play(midiNote, event.time + 0.03, {
           duration:Math.max(0.08,event.duration),
-          gain:0.62 * chordGain,
+          gain:0.82 * chordGain,
           attack:0.015,
           decay:0.18,
           sustain:sustain,
