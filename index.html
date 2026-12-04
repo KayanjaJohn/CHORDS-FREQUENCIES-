@@ -1405,7 +1405,7 @@ async function exportAudio() {
       const pattern = event.backing ? 'block' : (preset.performancePattern || 'block');
       let sequence = notes.map((_,i)=>i), step = 0;
       if (pattern==='fingerpick') { sequence=[0,Math.min(2,notes.length-1),Math.min(3,notes.length-1),Math.min(4,notes.length-1),Math.min(3,notes.length-1),Math.min(2,notes.length-1)]; step=Math.min(0.16,event.duration/8); }
-      else if (pattern==='arpeggio') { sequence=[...notes.keys(),...notes.keys().slice(0,-1).reverse()]; step=Math.min(0.16,event.duration/Math.max(8,sequence.length+2)); }
+      else if (pattern==='arpeggio') { const noteOrder = Array.from(notes.keys()); sequence=[...noteOrder,...noteOrder.slice(0,-1).reverse()]; step=Math.min(0.16,event.duration/Math.max(8,sequence.length+2)); }
       else if (pattern==='alternate') step=Math.min(0.12,event.duration/Math.max(8,sequence.length+2));
       else if (pattern==='travis') { sequence=[0,Math.min(2,notes.length-1),Math.min(1,notes.length-1),Math.min(2,notes.length-1)]; step=Math.min(0.16,event.duration/8); }
       else if (pattern==='tremolo') { sequence=Array.from({length:Math.max(2,Math.floor(Math.min(event.duration,0.8)/0.08))},()=>notes.length-1); step=0.08; }
