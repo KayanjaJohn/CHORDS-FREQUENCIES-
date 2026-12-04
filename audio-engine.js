@@ -5,15 +5,35 @@
   'use strict';
   const sampleNames = {
     piano: 'acoustic_grand_piano',
-    guitar: 'acoustic_guitar_nylon',
-    strings: 'violin',
-    synth: 'synth_strings_1',
-    organ: 'church_organ',
-    bell: 'celesta',
-    bass: 'electric_bass_finger',
-    flute: 'flute'
+    brightPiano: 'bright_acoustic_piano',
+    electricGrand: 'electric_grand_piano',
+    electricPiano: 'electric_piano_1',
+    softEP: 'electric_piano_2',
+    harpsichord: 'harpsichord',
+    celesta: 'celesta',
+    musicBox: 'music_box',
+    vibraphone: 'vibraphone',
+    marimba: 'marimba',
+    churchOrgan: 'church_organ',
+    drawbarOrgan: 'drawbar_organ',
+    accordion: 'accordion',
+    harmonica: 'harmonica',
+    nylonGuitar: 'acoustic_guitar_nylon',
+    steelGuitar: 'acoustic_guitar_steel',
+    cleanElectric: 'electric_guitar_clean',
+    mutedGuitar: 'electric_guitar_muted',
+    overdriveGuitar: 'overdriven_guitar',
+    fingerBass: 'electric_bass_finger',
+    pickBass: 'electric_bass_pick',
+    slapBass: 'slap_bass_1',
+    violin: 'violin',
+    cello: 'cello',
+    pizzStrings: 'pizzicato_strings',
+    trumpet: 'trumpet',
+    altoSax: 'alto_sax'
   };
   const players = Object.create(null);
+  const loadingPromises = Object.create(null);
   let activePlayer = null;
   let loadingKey = null;
   const originalScheduleChord = window.scheduleChord;
@@ -32,25 +52,26 @@
       activePlayer = players[key];
       return activePlayer;
     }
-    if (loadingKey === key) return null;
+    if (loadingPromises[key]) return loadingPromises[key];
     loadingKey = key;
-    const status = document.getElementById('playerStatus');
-    if (status) status.textContent = 'Loading realistic instrument samples…';
+    const status = document.getElementById('playerStatus') || document.getElementById('instrumentLoadStatus');
+    if (status) status.textContent = 'Downloading instrument samples…';
     try {
-      const player = await window.Soundfont.instrument(audioCtx, sampleNames[key] || 'acoustic_grand_piano', {
+      loadingPromises[key] = window.Soundfont.instrument(audioCtx, sampleNames[key] || 'acoustic_grand_piano', {
         soundfont: 'MusyngKite',
         destination: masterGain
-      });
+      }));
       players[key] = player;
       activePlayer = player;
-      if (status) status.textContent = 'Ready · realistic samples loaded';
+      if (status) status.textContent = '✓ ' + (key.replace(/([A-Z])/g,' $1')) + ' sample instrument ready';
       return player;
     } catch (error) {
       console.warn('ChordFlow sample loading failed; using built-in synth:', error);
-      if (status) status.textContent = 'Sample download unavailable · using built-in sound';
+      if (status) status.textContent = '⚠ Sample download unavailable · built-in sound is being used';
       return null;
     } finally {
       loadingKey = null;
+      delete loadingPromises[key];
     }
   }
 
