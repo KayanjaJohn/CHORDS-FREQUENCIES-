@@ -311,6 +311,7 @@ Loop <span id="currentLoop">0</span> / <span id="totalLoop">0</span>
 <button class="modal-close" onclick="closeModal('instrumentModal')">&times;</button>
 <div class="modal-title">🎸 Select Instrument</div>
 <div class="instrument-select" id="instrumentList"></div>
+<div id="instrumentLoadStatus" role="status" aria-live="polite" style="margin-top:12px;padding:10px;border-radius:8px;background:#10101d;color:#aab2d5;font-size:.85rem">Choose an instrument. Samples load when you press Play; the first download needs internet.</div>
 <div class="btn-group">
 <button class="btn btn-success" onclick="closeModal('instrumentModal')">Done</button>
 </div>
@@ -431,14 +432,33 @@ function generateChords() {
 
 // ==================== INSTRUMENT SYNTHESIS ====================
 const INSTRUMENTS = {
-  piano: {name:'🎹 Grand Piano',type:'piano',attack:0.02,decay:0.3,sustain:0.4,release:0.8,harmonics:[1,0.5,0.25,0.125,0.06]},
-  guitar: {name:'🎸 Acoustic Guitar',type:'guitar',attack:0.01,decay:0.2,sustain:0.5,release:0.6,harmonics:[1,0.6,0.3,0.15,0.08]},
-  strings: {name:'🎻 Strings',type:'strings',attack:0.1,decay:0.4,sustain:0.6,release:1.2,harmonics:[1,0.4,0.2,0.1,0.05]},
-  synth: {name:'🎛 Synth Pad',type:'synth',attack:0.05,decay:0.2,sustain:0.7,release:1.0,harmonics:[1,0.3,0.5,0.2,0.1]},
-  organ: {name:'🎚 Church Organ',type:'organ',attack:0.01,decay:0.1,sustain:0.9,release:0.5,harmonics:[1,0.8,0.6,0.4,0.3,0.2,0.15]},
-  bell: {name:'🔔 Bell',type:'bell',attack:0.001,decay:0.8,sustain:0.1,release:2.0,harmonics:[1,0.6,0.4,0.3,0.2]},
-  bass: {name:'🎸 Bass',type:'bass',attack:0.01,decay:0.1,sustain:0.5,release:0.3,harmonics:[1,0.4,0.2,0.1,0.05]},
-  flute: {name:'🎵 Flute',type:'flute',attack:0.05,decay:0.2,sustain:0.6,release:0.4,harmonics:[1,0.2,0.1,0.05,0.02]},
+  piano: {name:'🎹 Grand Piano',type:'piano',soundfont:'acoustic_grand_piano',attack:0.02,decay:0.3,sustain:0.4,release:0.8,harmonics:[1,0.5,0.25,0.125,0.06]},
+  brightPiano: {name:'🎹 Bright Piano',type:'piano',soundfont:'bright_acoustic_piano',attack:0.02,decay:0.3,sustain:0.4,release:0.8,harmonics:[1,0.5,0.25,0.125,0.06]},
+  electricGrand: {name:'🎹 Electric Grand Piano',type:'piano',soundfont:'electric_grand_piano',attack:0.02,decay:0.3,sustain:0.4,release:0.8,harmonics:[1,0.5,0.25,0.125,0.06]},
+  electricPiano: {name:'🎹 Electric Piano',type:'piano',soundfont:'electric_piano_1',attack:0.02,decay:0.3,sustain:0.4,release:0.8,harmonics:[1,0.5,0.25,0.125,0.06]},
+  softEP: {name:'🎹 Electric Piano 2',type:'piano',soundfont:'electric_piano_2',attack:0.02,decay:0.3,sustain:0.4,release:0.8,harmonics:[1,0.5,0.25,0.125,0.06]},
+  harpsichord: {name:'🎼 Harpsichord',type:'bell',soundfont:'harpsichord',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  celesta: {name:'✨ Celesta',type:'bell',soundfont:'celesta',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  musicBox: {name:'🎵 Music Box',type:'bell',soundfont:'music_box',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  vibraphone: {name:'🎵 Vibraphone',type:'bell',soundfont:'vibraphone',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  marimba: {name:'🥁 Marimba',type:'bell',soundfont:'marimba',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  churchOrgan: {name:'🎹 Church Organ',type:'organ',soundfont:'church_organ',attack:0.01,decay:0.1,sustain:0.9,release:0.5,harmonics:[1,0.8,0.6,0.4,0.3,0.2,0.15]},
+  drawbarOrgan: {name:'🎹 Drawbar Organ',type:'organ',soundfont:'drawbar_organ',attack:0.01,decay:0.1,sustain:0.9,release:0.5,harmonics:[1,0.8,0.6,0.4,0.3,0.2,0.15]},
+  accordion: {name:'🪗 Accordion',type:'organ',soundfont:'accordion',attack:0.01,decay:0.1,sustain:0.9,release:0.5,harmonics:[1,0.8,0.6,0.4,0.3,0.2,0.15]},
+  harmonica: {name:'🎶 Harmonica',type:'flute',soundfont:'harmonica',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  nylonGuitar: {name:'🎸 Nylon Guitar',type:'guitar',soundfont:'acoustic_guitar_nylon',attack:0.01,decay:0.2,sustain:0.5,release:0.6,harmonics:[1,0.6,0.3,0.15,0.08]},
+  steelGuitar: {name:'🎸 Steel Guitar',type:'guitar',soundfont:'acoustic_guitar_steel',attack:0.01,decay:0.2,sustain:0.5,release:0.6,harmonics:[1,0.6,0.3,0.15,0.08]},
+  cleanElectric: {name:'🎸 Clean Electric Guitar',type:'guitar',soundfont:'electric_guitar_clean',attack:0.01,decay:0.2,sustain:0.5,release:0.6,harmonics:[1,0.6,0.3,0.15,0.08]},
+  mutedGuitar: {name:'🎸 Muted Electric Guitar',type:'guitar',soundfont:'electric_guitar_muted',attack:0.01,decay:0.2,sustain:0.5,release:0.6,harmonics:[1,0.6,0.3,0.15,0.08]},
+  overdriveGuitar: {name:'🎸 Overdrive Guitar',type:'guitar',soundfont:'overdriven_guitar',attack:0.01,decay:0.2,sustain:0.5,release:0.6,harmonics:[1,0.6,0.3,0.15,0.08]},
+  fingerBass: {name:'🎸 Finger Bass',type:'bass',soundfont:'electric_bass_finger',attack:0.01,decay:0.1,sustain:0.5,release:0.3,harmonics:[1,0.4,0.2,0.1,0.05]},
+  pickBass: {name:'🎸 Pick Bass',type:'bass',soundfont:'electric_bass_pick',attack:0.01,decay:0.1,sustain:0.5,release:0.3,harmonics:[1,0.4,0.2,0.1,0.05]},
+  slapBass: {name:'🎸 Slap Bass',type:'bass',soundfont:'slap_bass_1',attack:0.01,decay:0.1,sustain:0.5,release:0.3,harmonics:[1,0.4,0.2,0.1,0.05]},
+  violin: {name:'🎻 Violin',type:'strings',soundfont:'violin',attack:0.1,decay:0.4,sustain:0.6,release:1.2,harmonics:[1,0.4,0.2,0.1,0.05]},
+  cello: {name:'🎻 Cello',type:'strings',soundfont:'cello',attack:0.1,decay:0.4,sustain:0.6,release:1.2,harmonics:[1,0.4,0.2,0.1,0.05]},
+  pizzStrings: {name:'🎻 Pizzicato Strings',type:'strings',soundfont:'pizzicato_strings',attack:0.1,decay:0.4,sustain:0.6,release:1.2,harmonics:[1,0.4,0.2,0.1,0.05]},
+  trumpet: {name:'🎺 Trumpet',type:'flute',soundfont:'trumpet',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]},
+  altoSax: {name:'🎷 Alto Saxophone',type:'flute',soundfont:'alto_sax',attack:0.02,decay:0.5,sustain:0.3,release:1.2,harmonics:[1,0.6,0.3,0.15,0.08]}
 };
 
 let audioCtx = null;
@@ -680,6 +700,7 @@ function renderInstruments() {
     return '<div class="instrument-option ' + (key===currentInstrument?'selected':'') + '" onclick="selectInstrument(\'' + key + '\')">' +
       '<div style="font-size:1.4rem">' + inst.name.split(' ')[0] + '</div>' +
       '<div style="font-size:0.75rem;margin-top:3px">' + inst.name.split(' ').slice(1).join(' ') + '</div>' +
+      '<div style="font-size:0.65rem;color:#8d96b8;margin-top:4px">' + (inst.type==='piano'?'KEYS':inst.type==='guitar'?'GUITAR':inst.type==='bass'?'BASS':inst.type==='strings'?'STRINGS':inst.type==='organ'?'KEYS':'MELODIC') + ' · SAMPLED</div>' +
     '</div>';
   }).join('');
 }
