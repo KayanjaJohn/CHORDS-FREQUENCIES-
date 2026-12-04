@@ -1,8 +1,9 @@
-const CACHE_NAME = 'chordflow-pro-v1';
+const CACHE_NAME = 'chordflow-pro-v2';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './audio-engine.js',
   './icons/chordflow.svg',
   './icons/chordflow.svg'
 ];
