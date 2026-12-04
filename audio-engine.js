@@ -4,33 +4,16 @@
 (function () {
   'use strict';
   const sampleNames = {
-    piano: 'acoustic_grand_piano',
-    brightPiano: 'bright_acoustic_piano',
-    electricGrand: 'electric_grand_piano',
-    electricPiano: 'electric_piano_1',
-    softEP: 'electric_piano_2',
-    harpsichord: 'harpsichord',
-    celesta: 'celesta',
-    musicBox: 'music_box',
-    vibraphone: 'vibraphone',
-    marimba: 'marimba',
-    churchOrgan: 'church_organ',
-    drawbarOrgan: 'drawbar_organ',
-    accordion: 'accordion',
-    harmonica: 'harmonica',
-    nylonGuitar: 'acoustic_guitar_nylon',
-    steelGuitar: 'acoustic_guitar_steel',
-    cleanElectric: 'electric_guitar_clean',
-    mutedGuitar: 'electric_guitar_muted',
-    overdriveGuitar: 'overdriven_guitar',
-    fingerBass: 'electric_bass_finger',
-    pickBass: 'electric_bass_pick',
-    slapBass: 'slap_bass_1',
-    violin: 'violin',
-    cello: 'cello',
-    pizzStrings: 'pizzicato_strings',
-    trumpet: 'trumpet',
-    altoSax: 'alto_sax'
+    piano:'acoustic_grand_piano', brightPiano:'bright_acoustic_piano', electricGrand:'electric_grand_piano',
+    electricPiano:'electric_piano_1', softEP:'electric_piano_2', harpsichord:'harpsichord', celesta:'celesta',
+    musicBox:'music_box', vibraphone:'vibraphone', marimba:'marimba', churchOrgan:'church_organ',
+    drawbarOrgan:'drawbar_organ', accordion:'accordion', harmonica:'harmonica', nylonGuitar:'acoustic_guitar_nylon',
+    steelGuitar:'acoustic_guitar_steel', cleanElectric:'electric_guitar_clean', mutedGuitar:'electric_guitar_muted',
+    overdriveGuitar:'overdriven_guitar', fingerBass:'electric_bass_finger', pickBass:'electric_bass_pick',
+    slapBass:'slap_bass_1', violin:'violin', cello:'cello', pizzStrings:'pizzicato_strings', trumpet:'trumpet',
+    altoSax:'alto_sax', xylophone:'xylophone', glockenspiel:'glockenspiel', tubularBells:'tubular_bells',
+    kalimba:'kalimba', steelDrums:'steel_drums', guitar:'acoustic_guitar_nylon', strings:'violin',
+    synth:'electric_piano_2', organ:'church_organ', bell:'celesta', bass:'electric_bass_finger', flute:'harmonica'
   };
   const players = Object.create(null);
   const loadingPromises = Object.create(null);
@@ -77,19 +60,23 @@
   window.scheduleChord = function (frequencies, startTime, duration, isBacking) {
     if (!activePlayer) return originalScheduleChord(frequencies, startTime, duration, isBacking);
     const volume = isBacking ? (backingVolume ?? 0.6) : 1;
-    frequencies.forEach(function (frequency) {
-      const midiNote = midiNoteFromFrequency(frequency, pitchShift);
-      activePlayer.play(midiNote, startTime, {
-        duration: Math.max(0.08, duration),
-        gain: 0.62 * volume,
-        attack: 0.015,
-        decay: 0.18,
-        sustain: 0.75,
-        release: 0.8
-      });
+    const pattern = (!isBacking && currentPreset && currentPreset.performancePattern) || 'block';
+    const notes = frequencies.map((freq,index)=>({freq,index})).sort((a,b)=>a.freq-b.freq);
+    const play = (note,time,noteDuration,gainScale=1) => activePlayer.play(midiNoteFromFrequency(note.freq,pitchShift),time,{
+      duration:Math.max(0.07,noteDuration),gain:Math.min(1,0.82*volume*gainScale),
+      attack:pattern==='muted'?0.003:0.015,decay:0.18,sustain:pattern==='muted'?0.25:0.75,release:pattern==='muted'?0.12:0.8
     });
+    if(pattern==='block'||pattern==='pinch'||notes.length<2){notes.forEach(n=>play(n,startTime,duration,pattern==='pinch'?0.9:1));return;}
+    if(['fingerpick','arpeggio','alternate','travis'].includes(pattern)){
+      const sequence=pattern==='travis'?[0,Math.min(2,notes.length-1),Math.min(1,notes.length-1),Math.min(2,notes.length-1)]
+        :pattern==='fingerpick'?[0,Math.min(2,notes.length-1),Math.min(3,notes.length-1),Math.min(4,notes.length-1),Math.min(3,notes.length-1),Math.min(2,notes.length-1)]
+        :pattern==='alternate'?notes.map((_,i)=>i):[...notes.keys(),...notes.keys().slice(0,-1).reverse()];
+      const step=Math.min(0.16,duration/Math.max(8,sequence.length+2));
+      sequence.forEach((idx,i)=>play(notes[idx],startTime+i*step,Math.max(0.1,duration-i*step),i===0?1:0.82));return;
+    }
+    if(pattern==='tremolo'){const step=Math.min(0.09,duration/12);for(let t=0;t<Math.min(duration,0.8);t+=step)play(notes[notes.length-1],startTime+t,Math.max(0.08,step*1.5),0.72);notes.slice(0,-1).forEach(n=>play(n,startTime,duration,0.65));return;}
+    if(pattern==='muted')notes.forEach((n,i)=>play(n,startTime+i*0.012,Math.min(duration,0.16),0.75));
   };
-
   window.selectInstrument = function (key) {
     originalSelectInstrument(key);
     if (audioCtx) loadInstrument(key);
