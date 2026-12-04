@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chordflow-pro-v5';
+const CACHE_NAME = 'chordflow-pro-v6';
 const APP_SHELL = [
   './',
   './index.html',
