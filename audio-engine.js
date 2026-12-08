@@ -95,7 +95,7 @@
     if (info) {
       const note = document.createElement('div');
       note.style.marginTop = '8px';
-      note.textContent = '🎹 Real instrument samples load when you press Play (internet required on first use).';
+      note.textContent = '🎹 Instrument samples are saved for offline use after you load each instrument once while online.';
       info.appendChild(note);
     }
   });
