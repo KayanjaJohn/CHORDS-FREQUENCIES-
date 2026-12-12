@@ -57,25 +57,76 @@
     }
   }
 
-  window.scheduleChord = function (frequencies, startTime, duration, isBacking) {
-    if (!activePlayer) return originalScheduleChord(frequencies, startTime, duration, isBacking);
+  window.scheduleChord = function (frequencies, startTime, duration, isBacking, instrumentKey) {
+    const key = instrumentKey || currentInstrument || 'piano';
+    const player = players[key] || (key === currentInstrument ? activePlayer : null);
+    if (!player) {
+      const previous = currentInstrument;
+      currentInstrument = key;
+      originalScheduleChord(frequencies, startTime, duration, isBacking);
+      currentInstrument = previous;
+      return;
+    }
+
     const volume = isBacking ? (backingVolume ?? 0.6) : 1;
     const pattern = (!isBacking && currentPreset && currentPreset.performancePattern) || 'block';
+    const instrument = INSTRUMENTS[key] || INSTRUMENTS.piano;
     const notes = frequencies.map((freq,index)=>({freq,index})).sort((a,b)=>a.freq-b.freq);
-    const play = (note,time,noteDuration,gainScale=1) => activePlayer.play(midiNoteFromFrequency(note.freq,pitchShift),time,{
-      duration:Math.max(0.07,noteDuration),gain:Math.min(1,0.82*volume*gainScale),
-      attack:pattern==='muted'?0.003:0.015,decay:0.18,sustain:pattern==='muted'?0.25:0.75,release:pattern==='muted'?0.12:0.8
-    });
-    if(pattern==='block'||pattern==='pinch'||notes.length<2){notes.forEach(n=>play(n,startTime,duration,pattern==='pinch'?0.9:1));return;}
-    if(['fingerpick','arpeggio','alternate','travis'].includes(pattern)){
+    const sustain = Math.max(0, Math.min(1, Number(sustainLevel) || 0));
+    const sustainDuration = duration * (0.78 + sustain * 0.85);
+    const release = Math.min(3.2, Math.max(0.12, (instrument.release || 0.8) * (0.45 + sustain * 1.7)));
+    const play = (note,time,noteDuration,gainScale=1) => player.play(
+      midiNoteFromFrequency(note.freq,pitchShift),time,{
+        duration:Math.max(0.07,noteDuration),
+        gain:Math.min(1,0.82*volume*gainScale),
+        attack:pattern==='muted'?0.003:Math.max(0.012,instrument.attack || 0.02),
+        decay:instrument.decay || 0.2,
+        sustain:Math.max(0.12, Math.min(1, (instrument.sustain || 0.5) + sustain*0.35)),
+        release
+      }
+    );
+
+    if(pattern==='block'||pattern==='pinch'||notes.length<2) {
+      notes.forEach(n=>play(n,startTime,sustainDuration,pattern==='pinch'?0.9:1));
+    } else if(['fingerpick','arpeggio','alternate','travis'].includes(pattern)) {
       const sequence=pattern==='travis'?[0,Math.min(2,notes.length-1),Math.min(1,notes.length-1),Math.min(2,notes.length-1)]
         :pattern==='fingerpick'?[0,Math.min(2,notes.length-1),Math.min(3,notes.length-1),Math.min(4,notes.length-1),Math.min(3,notes.length-1),Math.min(2,notes.length-1)]
         :pattern==='alternate'?notes.map((_,i)=>i):[...notes.keys(),...notes.keys().slice(0,-1).reverse()];
       const step=Math.min(0.16,duration/Math.max(8,sequence.length+2));
-      sequence.forEach((idx,i)=>play(notes[idx],startTime+i*step,Math.max(0.1,duration-i*step),i===0?1:0.82));return;
+      sequence.forEach((idx,i)=>play(notes[idx],startTime+i*step,Math.max(0.1,sustainDuration-i*step),i===0?1:0.82));
+    } else if(pattern==='tremolo') {
+      const step=Math.min(0.09,duration/12);
+      for(let t=0;t<Math.min(duration,0.8);t+=step) play(notes[notes.length-1],startTime+t,Math.max(0.08,step*1.5),0.72);
+      notes.slice(0,-1).forEach(n=>play(n,startTime,sustainDuration,0.65));
+    } else if(pattern==='muted') {
+      notes.forEach((n,i)=>play(n,startTime+i*0.012,Math.min(duration,0.16),0.75));
     }
-    if(pattern==='tremolo'){const step=Math.min(0.09,duration/12);for(let t=0;t<Math.min(duration,0.8);t+=step)play(notes[notes.length-1],startTime+t,Math.max(0.08,step*1.5),0.72);notes.slice(0,-1).forEach(n=>play(n,startTime,duration,0.65));return;}
-    if(pattern==='muted')notes.forEach((n,i)=>play(n,startTime+i*0.012,Math.min(duration,0.16),0.75));
+
+    // A soft, filtered ambient bed follows each chord on both sampled and fallback instruments.
+    const ambience = Math.max(0, Math.min(1, Number(ambientLevel) || 0));
+    if (ambience > 0.005 && audioCtx && masterGain) {
+      const padDuration = Math.min(8, sustainDuration + 0.5);
+      const padRelease = Math.min(3.5, 0.6 + ambience * 2.2 + sustain * 0.8);
+      const chordRoot = notes[0] ? notes[0].freq : 220;
+      [1, 1.5, 2].forEach((ratio, index) => {
+        const osc = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+        osc.type = index === 1 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(chordRoot * ratio, startTime);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(900 + ambience * 900, startTime);
+        filter.Q.value = 0.45;
+        const peak = ambience * 0.035 * volume / Math.max(1, notes.length);
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.linearRampToValueAtTime(peak, startTime + 0.35 + ambience * 0.5);
+        gain.gain.setValueAtTime(peak, startTime + padDuration);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + padDuration + padRelease);
+        osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+        osc.start(startTime);
+        osc.stop(startTime + padDuration + padRelease + 0.05);
+      });
+    }
   };
   window.selectInstrument = function (key) {
     originalSelectInstrument(key);
@@ -86,7 +137,12 @@
     if (isPlaying) return originalTogglePlay();
     if (!currentPreset || !currentPreset.lines.length) return originalTogglePlay();
     initAudio();
-    await loadInstrument(currentInstrument || 'piano');
+    const requiredKeys = new Set([currentInstrument || 'piano']);
+    (currentPreset.lines || []).forEach(line => {
+      if (line.type === 'backing') requiredKeys.add(line.instrument || currentInstrument || 'piano');
+    });
+    await Promise.all(Array.from(requiredKeys).map(loadInstrument));
+    activePlayer = players[currentInstrument || 'piano'] || activePlayer;
     return originalTogglePlay();
   };
 
