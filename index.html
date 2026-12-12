@@ -1363,22 +1363,22 @@ async function exportAudio() {
       const durationScale = line.durations && Number(line.durations[ci]) > 0 ? Number(line.durations[ci]) : 1;
       const chordDuration = beatDuration * 2 * durationScale;
       for (let loop = 0; loop < count; loop++) {
-        chordEvents.push({chord, time:cursor, duration:chordDuration, backing:false, chordIndex:ci});
+        chordEvents.push({chord, time:cursor, duration:chordDuration, backing:false, chordIndex:ci, instrumentKey:preset.instrument || 'piano'});
         backIndices.forEach(bi => {
           const backingLine = lines[bi];
           if (backingLine.chords && backingLine.chords.length) {
             const backingChord = backingLine.chords[ci % backingLine.chords.length];
-            chordEvents.push({chord:backingChord,time:cursor,duration:chordDuration,backing:true});
+            chordEvents.push({chord:backingChord,time:cursor,duration:chordDuration,backing:true,instrumentKey:backingLine.instrument || preset.instrument || 'piano'});
           }
         });
         cursor += chordDuration;
       }
     });
   });
-  const tail = Math.max(2.5, (instrument.release || 1) + 1.5);
+  const tail = Math.max(3.5, ...lines.map(line => ((INSTRUMENTS[line.instrument || instrumentKey] || instrument).release || 1) + 2));
   const totalSeconds = Math.max(1, cursor + tail);
   const frameCount = Math.ceil(totalSeconds * sampleRate);
-  showToast('Loading ' + instrument.name + ' samples for WAV export…');
+  showToast('Loading main and backing instrument samples for WAV export…');
   try {
     const offline = new OfflineAudioContext(2, frameCount, sampleRate);
     const master = offline.createGain();
@@ -1408,14 +1408,23 @@ async function exportAudio() {
     wet.connect(reverb);
     reverb.connect(compressor);
     compressor.connect(offline.destination);
-    const player = await Soundfont.instrument(offline, instrument.soundfont || 'acoustic_grand_piano', {
-      soundfont:'MusyngKite', destination:master
-    });
+    const exportPlayers = Object.create(null);
+    const getExportPlayer = async key => {
+      if (!exportPlayers[key]) {
+        const config = INSTRUMENTS[key] || INSTRUMENTS.piano;
+        exportPlayers[key] = await Soundfont.instrument(offline, config.soundfont || 'acoustic_grand_piano', {soundfont:'MusyngKite', destination:master});
+      }
+      return exportPlayers[key];
+    };
+    await Promise.all(Array.from(new Set(chordEvents.map(event => event.instrumentKey || instrumentKey))).map(getExportPlayer));
     const pitchCents = Number(preset.pitch) || 0;
     const backingVolumeValue = Math.max(0, Math.min(1, (Number(preset.backingVol ?? 60) / 100)));
     const sustain = Math.max(0.05, Math.min(1, Number(preset.sustain ?? 50) / 100));
     chordEvents.forEach(event => {
       const chordGain = event.backing ? backingVolumeValue : 1;
+      const eventKey = event.instrumentKey || instrumentKey;
+      const eventInstrument = INSTRUMENTS[eventKey] || instrument;
+      const player = exportPlayers[eventKey];
       const notes = parseChord(event.chord).sort((a,b)=>a-b);
       const pattern = event.backing ? 'block' : (preset.performancePattern || 'block');
       let sequence = notes.map((_,i)=>i), step = 0;
@@ -1430,12 +1439,12 @@ async function exportAudio() {
         const midiNote = 69 + 12 * Math.log2(notes[noteIndex] / 440) + pitchCents / 100;
         const noteTime = event.time + 0.03 + i*step;
         player.play(midiNote, noteTime, {
-          duration:pattern==='muted'?0.16:Math.max(0.08,event.duration-i*step),
+          duration:pattern==='muted'?0.16:Math.max(0.08,event.duration*(0.78+sustain*0.85)-i*step),
           gain:Math.min(1,0.82*chordGain*(i===0?1:0.82)),
-          attack:pattern==='muted'?0.003:0.015,
-          decay:0.18,
-          sustain:pattern==='muted'?0.25:sustain,
-          release:pattern==='muted'?0.12:Math.min(1.8,(instrument.release||0.8))
+          attack:pattern==='muted'?0.003:Math.max(0.012,eventInstrument.attack || 0.02),
+          decay:eventInstrument.decay || 0.2,
+          sustain:pattern==='muted'?0.25:Math.max(0.12,Math.min(1,(eventInstrument.sustain || 0.5)+sustain*0.35)),
+          release:pattern==='muted'?0.12:Math.min(3.2,(eventInstrument.release||0.8)*(0.45+sustain*1.7))
         });
       });
     });
