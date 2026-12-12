@@ -1,7 +1,7 @@
 /* ChordFlow Pro offline-first service worker.
  * App shell is precached; instrument soundfonts are cached as they are first used.
  */
-const CACHE_NAME = 'chordflow-pro-v9';
+const CACHE_NAME = 'chordflow-pro-v10';
 const APP_SHELL = [
   './',
   './index.html',
