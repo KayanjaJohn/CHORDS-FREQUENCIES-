@@ -770,6 +770,7 @@ function renderLines() {
           '<button class="btn btn-sm btn-danger" onclick="deleteLine(' + li + ')">🗑</button>' +
         '</div>' +
       '</div>' +
+      (line.type === 'backing' ? '<div style="margin:8px 0"><label style="font-size:.78rem;color:#aab2d5;display:block;margin-bottom:5px">🎹 Backing instrument</label><select onchange="setBackingInstrument(' + li + ',this.value)" style="width:100%;padding:9px;border-radius:7px;background:#10101d;color:#fff;border:1px solid #343454">' + getInstrumentOptions(line.instrument || currentPreset.instrument || 'piano') + '</select></div>' : '') +
       '<div class="line-chords">' + chordsHtml + '</div>' +
     '</div>';
   }).join('');
@@ -1019,6 +1020,20 @@ function setPerformancePattern(pattern) {
   showToast('Performance style: ' + currentPreset.performancePattern);
 }
 
+function getInstrumentOptions(selected) {
+  const aliases = new Set(['guitar','strings','synth','organ','bell','bass','flute']);
+  return Object.entries(INSTRUMENTS).filter(([key]) => !aliases.has(key)).map(([key,inst]) =>
+    '<option value="' + key + '"' + (key === selected ? ' selected' : '') + '>' + inst.name.replace(/^\\S+\\s*/, '') + '</option>'
+  ).join('');
+}
+
+function setBackingInstrument(lineIndex, key) {
+  if (!currentPreset || !currentPreset.lines[lineIndex] || currentPreset.lines[lineIndex].type !== 'backing' || !INSTRUMENTS[key]) return;
+  currentPreset.lines[lineIndex].instrument = key;
+  saveToStorage();
+  showToast('Backing instrument: ' + INSTRUMENTS[key].name);
+}
+
 function selectInstrument(key) {
   currentInstrument = key;
   if (currentPreset) currentPreset.instrument = key;
@@ -1165,7 +1180,7 @@ function scheduler() {
     let freqs = parseChord(chord);
 
     // Schedule main chord at precise audio time
-    scheduleChord(freqs, nextNoteTime, chordDuration, false);
+    scheduleChord(freqs, nextNoteTime, chordDuration, false, currentInstrument);
 
     // Schedule backing chords at same time
     playBackIndices.forEach(function(bi) {
@@ -1174,7 +1189,7 @@ function scheduler() {
         let bChordIdx = playChordIdx % bline.chords.length;
         let bChord = bline.chords[bChordIdx];
         let bFreqs = parseChord(bChord);
-        scheduleChord(bFreqs, nextNoteTime, chordDuration, true);
+        scheduleChord(bFreqs, nextNoteTime, chordDuration, true, bline.instrument || currentInstrument);
       }
     });
 
