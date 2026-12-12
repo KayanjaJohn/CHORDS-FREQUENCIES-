@@ -1427,6 +1427,29 @@ async function exportAudio() {
       const player = exportPlayers[eventKey];
       const notes = parseChord(event.chord).sort((a,b)=>a-b);
       const pattern = event.backing ? 'block' : (preset.performancePattern || 'block');
+      const ambient = Math.max(0, Math.min(1, Number(preset.ambient ?? 20) / 100));
+      if (ambient > 0.005 && notes.length) {
+        const root = notes[0];
+        [1,1.5,2].forEach((ratio,index) => {
+          const osc = offline.createOscillator();
+          const filter = offline.createBiquadFilter();
+          const padGain = offline.createGain();
+          osc.type = index === 1 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(root * ratio, event.time);
+          filter.type = 'lowpass';
+          filter.frequency.value = 900 + ambient * 900;
+          filter.Q.value = 0.45;
+          const peak = ambient * 0.035 * chordGain / Math.max(1, notes.length);
+          const padEnd = event.time + Math.min(8, event.duration * (0.78 + sustain * 0.85) + 0.5);
+          const padRelease = Math.min(3.5, 0.6 + ambient * 2.2 + sustain * 0.8);
+          padGain.gain.setValueAtTime(0.0001, event.time);
+          padGain.gain.linearRampToValueAtTime(peak, event.time + 0.35 + ambient * 0.5);
+          padGain.gain.setValueAtTime(peak, padEnd);
+          padGain.gain.exponentialRampToValueAtTime(0.0001, padEnd + padRelease);
+          osc.connect(filter); filter.connect(padGain); padGain.connect(master);
+          osc.start(event.time); osc.stop(padEnd + padRelease + 0.05);
+        });
+      }
       let sequence = notes.map((_,i)=>i), step = 0;
       if (pattern==='fingerpick') { sequence=[0,Math.min(2,notes.length-1),Math.min(3,notes.length-1),Math.min(4,notes.length-1),Math.min(3,notes.length-1),Math.min(2,notes.length-1)]; step=Math.min(0.16,event.duration/8); }
       else if (pattern==='arpeggio') { const noteOrder = Array.from(notes.keys()); sequence=[...noteOrder,...noteOrder.slice(0,-1).reverse()]; step=Math.min(0.16,event.duration/Math.max(8,sequence.length+2)); }
