@@ -57,6 +57,60 @@
     }
   }
 
+  const groovePatterns = {
+    reggae:{kick:[0,4],snare:[2,6],hat:[0,2,4,6],open:[7]},
+    dub:{kick:[0,5],snare:[2],hat:[2,6],open:[7]},
+    pop:{kick:[0,4],snare:[2,6],hat:[0,1,2,3,4,5,6,7],open:[]},
+    afro:{kick:[0,3,5],snare:[2,6],hat:[0,1,2,3,4,5,6,7],open:[7]},
+    indie:{kick:[0,4],snare:[2,6],hat:[0,2,4,6],open:[]},
+    folk:{kick:[0,4],snare:[2,6],hat:[0,2,4,6],open:[]},
+    rock:{kick:[0,3,4],snare:[2,6],hat:[0,1,2,3,4,5,6,7],open:[7]},
+    rnb:{kick:[0,3,5],snare:[2,6],hat:[0,2,3,4,6,7],open:[]},
+    hiphop:{kick:[0,5],snare:[2,6],hat:[0,2,4,6],open:[7]},
+    worship:{kick:[0,4],snare:[2,6],hat:[0,2,4,6],open:[7]},
+    latin:{kick:[0,3,4,7],snare:[2,6],hat:[1,3,5,7],open:[]}
+  };
+  let drumNoiseBuffer = null;
+  function noiseBuffer() {
+    if (drumNoiseBuffer || !audioCtx) return drumNoiseBuffer;
+    drumNoiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+    const data = drumNoiseBuffer.getChannelData(0);
+    for (let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+    return drumNoiseBuffer;
+  }
+  window.scheduleDrumGroove = function(startTime, beatDuration, style, level) {
+    if (!audioCtx || !masterGain || !groovePatterns[style]) return;
+    const groove = groovePatterns[style];
+    const step = beatDuration / 2;
+    const volume = Math.max(0,Math.min(1,Number(level)||0.75));
+    const kick = (time, accent=1) => {
+      const osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+      osc.type='sine';
+      osc.frequency.setValueAtTime(115,time);
+      osc.frequency.exponentialRampToValueAtTime(42,time+0.12);
+      gain.gain.setValueAtTime(0.0001,time);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002,volume*0.48*accent),time+0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001,time+0.22);
+      osc.connect(gain);gain.connect(masterGain);osc.start(time);osc.stop(time+0.24);
+    };
+    const noiseHit = (time, type, accent=1) => {
+      const src=audioCtx.createBufferSource(), filter=audioCtx.createBiquadFilter(), gain=audioCtx.createGain();
+      src.buffer=noiseBuffer();
+      filter.type=type==='hat'?'highpass':'bandpass';
+      filter.frequency.value=type==='hat'?type==='open'?6500:8500:1900;
+      filter.Q.value=type==='hat'?0.7:0.8;
+      const length=type==='hat'?0.055:type==='open'?0.32:0.16;
+      const peak=volume*(type==='hat'?0.085:type==='open'?0.13:0.2)*accent;
+      gain.gain.setValueAtTime(0.0001,time);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002,peak),time+0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001,time+length);
+      src.connect(filter);filter.connect(gain);gain.connect(masterGain);src.start(time);src.stop(time+length+0.01);
+    };
+    groove.kick.forEach((s,i)=>kick(startTime+s*step,i===0?1:0.78));
+    groove.snare.forEach((s,i)=>noiseHit(startTime+s*step,'snare',i===1?1:0.82));
+    groove.hat.forEach(s=>noiseHit(startTime+s*step,'hat',s%2===0?0.8:0.55));
+    groove.open.forEach(s=>noiseHit(startTime+s*step,'open',0.9));
+  };
   window.scheduleChord = function (frequencies, startTime, duration, isBacking, instrumentKey) {
     const key = instrumentKey || currentInstrument || 'piano';
     const player = players[key] || (key === currentInstrument ? activePlayer : null);
@@ -86,20 +140,23 @@
       }
     );
 
-    if(pattern==='block'||pattern==='pinch'||notes.length<2) {
+    if(pattern==='block'||pattern==='pinch'||pattern==='legato'||notes.length<2) {
       notes.forEach(n=>play(n,startTime,sustainDuration,pattern==='pinch'?0.9:1));
-    } else if(['fingerpick','arpeggio','alternate','travis'].includes(pattern)) {
-      const sequence=pattern==='travis'?[0,Math.min(2,notes.length-1),Math.min(1,notes.length-1),Math.min(2,notes.length-1)]
+    } else if(['fingerpick','arpeggio','alternate','travis','strumDown','strumUp','chop'].includes(pattern)) {
+      let sequence=pattern==='travis'?[0,Math.min(2,notes.length-1),Math.min(1,notes.length-1),Math.min(2,notes.length-1)]
         :pattern==='fingerpick'?[0,Math.min(2,notes.length-1),Math.min(3,notes.length-1),Math.min(4,notes.length-1),Math.min(3,notes.length-1),Math.min(2,notes.length-1)]
+        :pattern==='strumUp'?[...notes.keys()].reverse()
+        :pattern==='chop'?[...notes.keys()]
         :pattern==='alternate'?notes.map((_,i)=>i):[...notes.keys(),...notes.keys().slice(0,-1).reverse()];
-      const step=Math.min(0.16,duration/Math.max(8,sequence.length+2));
-      sequence.forEach((idx,i)=>play(notes[idx],startTime+i*step,Math.max(0.1,sustainDuration-i*step),i===0?1:0.82));
+      if(pattern==='strumDown') sequence=[...notes.keys()];
+      const step=pattern==='chop'?Math.min(0.025,duration/16):Math.min(pattern==='strumDown'||pattern==='strumUp'?0.035:0.16,duration/Math.max(8,sequence.length+2));
+      sequence.forEach((idx,i)=>play(notes[idx],startTime+i*step,Math.max(0.1,pattern==='chop'?0.12:sustainDuration-i*step),i===0?1:0.82));
     } else if(pattern==='tremolo') {
       const step=Math.min(0.09,duration/12);
       for(let t=0;t<Math.min(duration,0.8);t+=step) play(notes[notes.length-1],startTime+t,Math.max(0.08,step*1.5),0.72);
       notes.slice(0,-1).forEach(n=>play(n,startTime,sustainDuration,0.65));
-    } else if(pattern==='muted') {
-      notes.forEach((n,i)=>play(n,startTime+i*0.012,Math.min(duration,0.16),0.75));
+    } else if(pattern==='muted'||pattern==='palmMuted'||pattern==='staccato') {
+      notes.forEach((n,i)=>play(n,startTime+i*(pattern==='muted'?0.012:0.018),Math.min(duration,pattern==='palmMuted'?0.22:0.16),0.75));
     }
 
     // A soft, filtered ambient bed follows each chord on both sampled and fallback instruments.
