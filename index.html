@@ -738,44 +738,75 @@ function renderInstruments() {
   }).join('');
 }
 
+function ensureSections(preset) {
+  if (!Array.isArray(preset.sections) || !preset.sections.length) {
+    preset.sections = [{id:'section-1',name:'Section 1',repeat:1,muted:false,solo:false}];
+  }
+  preset.sections.forEach((section,index) => {
+    if (!section.id) section.id = 'section-' + (index+1);
+    if (!section.name) section.name = 'Section ' + (index+1);
+    if (!Number.isFinite(Number(section.repeat))) section.repeat = 1;
+  });
+  (preset.lines || []).forEach(line => {
+    if (!line.sectionId || !preset.sections.some(s => s.id === line.sectionId)) line.sectionId = preset.sections[0].id;
+    if (typeof line.muted !== 'boolean') line.muted = false;
+    if (typeof line.solo !== 'boolean') line.solo = false;
+  });
+}
+let copiedSection = null;
+let activeSectionId = null;
+function sectionMenuHtml(section) {
+  return '<details class="section-menu" style="position:relative"><summary style="cursor:pointer;list-style:none;padding:5px 10px;border-radius:8px;background:#292741;color:#fff">⋮</summary><div style="position:absolute;right:0;top:30px;z-index:20;min-width:180px;background:#1b1a2b;border:1px solid #454365;border-radius:9px;padding:7px;box-shadow:0 8px 24px #0009">' +
+  '<button class="btn btn-sm btn-secondary" onclick="renameSection(\''+section.id+'\')">✏️ Rename</button>' +
+  '<button class="btn btn-sm btn-secondary" onclick="toggleSectionMute(\''+section.id+'\')">'+(section.muted?'🔊 Unmute':'🔇 Mute')+'</button>' +
+  '<button class="btn btn-sm btn-secondary" onclick="toggleSectionSolo(\''+section.id+'\')">'+(section.solo?'解除 Solo':'🎧 Solo')+'</button>' +
+  '<button class="btn btn-sm btn-secondary" onclick="setSectionRepeat(\''+section.id+'\')">🔁 Repeat count</button>' +
+  '<button class="btn btn-sm btn-secondary" onclick="copySection(\''+section.id+'\')">📋 Copy section</button>' +
+  '<button class="btn btn-sm btn-secondary" onclick="pasteSection(\''+section.id+'\')">📥 Paste after</button>' +
+  '<button class="btn btn-sm btn-danger" onclick="deleteSection(\''+section.id+'\')">🗑 Delete section</button></div></details>';
+}
 function renderLines() {
   if (!currentPreset) return;
-  let container = document.getElementById('linesContainer');
-  document.getElementById('editPresetName').textContent = currentPreset.name;
-
-  if (currentPreset.lines.length === 0) {
-    container.innerHTML = '<div class="empty-state"><div class="icon">🎼</div>No lines yet. Add Main or Backing lines to start building.</div>';
-    return;
-  }
-
-  container.innerHTML = currentPreset.lines.map(function(line, li) {
-    let typeLabel = line.type === 'backing' ? 'backing' : 'main';
-    let typeColor = line.type === 'backing' ? '#e17055' : '#6c5ce7';
-    let chordsHtml = '';
-    if (line.chords && line.chords.length > 0) {
-      chordsHtml = line.chords.map(function(c, ci) {
-        let loopCount = (line.loops && line.loops[ci]) ? line.loops[ci] : 1;
-        return '<span class="chord-tag">' + c + ' <span class="loop-badge" onclick="event.stopPropagation();openLineLoopEditor(' + li + ',' + ci + ')">x' + loopCount + '</span></span>';
-      }).join('');
-    } else {
-      chordsHtml = '<span class="empty">No chords</span>';
-    }
-    return '<div class="line-editor" style="border-left:3px solid ' + typeColor + '">' +
-      '<div class="line-header">' +
-        '<div>' +
-          '<span class="line-type-badge ' + typeLabel + '">' + typeLabel.toUpperCase() + '</span>' +
-          '<span style="font-size:0.85rem;color:#a29bfe;margin-left:6px">Line ' + (li+1) + '</span>' +
-        '</div>' +
-        '<div>' +
-          '<button class="btn btn-sm btn-secondary" onclick="editLine(' + li + ')">✏️ Edit</button>' +
-          '<button class="btn btn-sm btn-danger" onclick="deleteLine(' + li + ')">🗑</button>' +
-        '</div>' +
-      '</div>' +
-      (line.type === 'backing' ? '<div style="margin:8px 0"><label style="font-size:.78rem;color:#aab2d5;display:block;margin-bottom:5px">🎹 Backing instrument</label><select onchange="setBackingInstrument(' + li + ',this.value)" style="width:100%;padding:9px;border-radius:7px;background:#10101d;color:#fff;border:1px solid #343454">' + getInstrumentOptions(line.instrument || currentPreset.instrument || 'piano') + '</select></div>' : '') +
-      '<div class="line-chords">' + chordsHtml + '</div>' +
-    '</div>';
+  ensureSections(currentPreset);
+  const container=document.getElementById('linesContainer');
+  document.getElementById('editPresetName').textContent=currentPreset.name;
+  const hasSolo=currentPreset.sections.some(s=>s.solo)||currentPreset.lines.some(l=>l.solo);
+  const sectionsHtml=currentPreset.sections.map((section,si)=>{
+    const sectionLines=currentPreset.lines.map((line,index)=>({line,index})).filter(x=>x.line.sectionId===section.id);
+    const lineHtml=sectionLines.map(({line,index})=>{
+      const isBacking=line.type==='backing';
+      const chords=(line.chords||[]).map((chord,ci)=>'<span class="chord-tag">'+chord+' <span class="loop-badge" onclick="event.stopPropagation();openLineLoopEditor('+index+','+ci+')">x'+((line.loops&&line.loops[ci])||1)+'</span></span>').join('')||'<span class="empty">No chords</span>';
+      const activeMuted=line.muted || section.muted || (hasSolo && !line.solo && !section.solo);
+      return '<div class="line-editor" style="border-left:3px solid '+(isBacking?'#e17055':'#6c5ce7')+';opacity:'+(activeMuted?'.55':'1')+'">'+
+        '<div class="line-header"><div><span class="line-type-badge '+(isBacking?'backing':'main')+'">'+(isBacking?'BACKING':'MAIN')+'</span><span style="font-size:.85rem;color:#a29bfe;margin-left:6px">'+(isBacking?'Backing':'Main')+' line '+(index+1)+'</span>'+(line.muted?' <small>Muted</small>':'')+(line.solo?' <small>Solo</small>':'')+'</div>'+
+        '<details style="position:relative"><summary style="cursor:pointer;list-style:none;padding:5px 10px;border-radius:8px;background:#292741">⋮</summary><div style="position:absolute;right:0;top:28px;z-index:20;min-width:150px;background:#1b1a2b;border:1px solid #454365;border-radius:9px;padding:7px">'+
+        '<button class="btn btn-sm btn-secondary" onclick="editLine('+index+')">✏️ Edit</button><button class="btn btn-sm btn-secondary" onclick="toggleLineMute('+index+')">'+(line.muted?'🔊 Unmute':'🔇 Mute')+'</button><button class="btn btn-sm btn-secondary" onclick="toggleLineSolo('+index+')">'+(line.solo?'解除 Solo':'🎧 Solo')+'</button><button class="btn btn-sm btn-secondary" onclick="setLineRepeat('+index+')">🔁 Repeat</button><button class="btn btn-sm btn-danger" onclick="deleteLine('+index+')">🗑 Delete</button></div></details></div>'+
+        (isBacking?'<div style="margin:8px 0"><label style="font-size:.78rem;color:#aab2d5;display:block;margin-bottom:5px">🎹 Backing instrument</label><select onchange="setBackingInstrument('+index+',this.value)" style="width:100%;padding:9px;border-radius:7px;background:#10101d;color:#fff;border:1px solid #343454">'+getInstrumentOptions(line.instrument||currentPreset.instrument||'piano')+'</select></div>':'')+
+        '<div class="line-chords">'+chords+'</div></div>';
+    }).join('');
+    return '<section class="section-card" style="border:1px solid #373552;border-radius:13px;padding:13px;margin:12px 0;background:#141321">'+
+      '<header style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="color:#b9a7ff">📁 '+section.name+'</strong><div style="display:flex;align-items:center;gap:7px"><small>Repeat ×'+section.repeat+'</small>'+sectionMenuHtml(section)+'</div></header>'+
+      '<div style="display:flex;gap:7px;flex-wrap:wrap;margin:10px 0"><button class="btn btn-sm btn-success" onclick="showAddLine(\'main\',\''+section.id+'\')">＋ Main line</button><button class="btn btn-sm btn-warning" onclick="showAddLine(\'backing\',\''+section.id+'\')">＋ Backing line</button></div>'+
+      (lineHtml||'<div class="empty-state" style="padding:14px">No lines in this section yet.</div>')+'</section>';
   }).join('');
+  container.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn btn-sm btn-success" onclick="createSection()">＋ New section</button><button class="btn btn-sm btn-secondary" onclick="pasteSection()">📥 Paste copied section</button></div>'+sectionsHtml;
 }
+function createSection() {
+  ensureSections(currentPreset);
+  const n=currentPreset.sections.length+1;
+  const section={id:'section-'+Date.now(),name:'Section '+n,repeat:1,muted:false,solo:false};
+  currentPreset.sections.push(section);saveToStorage();renderLines();showToast('Section created');
+}
+function renameSection(id){const s=currentPreset.sections.find(x=>x.id===id);if(!s)return;const name=prompt('Section name',s.name);if(name&&name.trim()){s.name=name.trim();saveToStorage();renderLines();}}
+function toggleSectionMute(id){const s=currentPreset.sections.find(x=>x.id===id);if(s){s.muted=!s.muted;saveToStorage();renderLines();}}
+function toggleSectionSolo(id){const s=currentPreset.sections.find(x=>x.id===id);if(s){s.solo=!s.solo;saveToStorage();renderLines();}}
+function setSectionRepeat(id){const s=currentPreset.sections.find(x=>x.id===id);if(!s)return;const n=Number(prompt('Repeat this section how many times? (1–16)',s.repeat||1));if(Number.isFinite(n)&&n>=1){s.repeat=Math.min(16,Math.floor(n));saveToStorage();renderLines();}}
+function copySection(id){const s=currentPreset.sections.find(x=>x.id===id);if(!s)return;copiedSection={section:JSON.parse(JSON.stringify(s)),lines:JSON.parse(JSON.stringify(currentPreset.lines.filter(l=>l.sectionId===id)))};showToast('Section copied. Paste it wherever you need it.');}
+function pasteSection(afterId){if(!copiedSection){showToast('Copy a section first');return;}ensureSections(currentPreset);const clone=JSON.parse(JSON.stringify(copiedSection));const id='section-'+Date.now();clone.section.id=id;clone.section.name=clone.section.name+' Copy';clone.section.muted=false;clone.section.solo=false;const at=currentPreset.sections.findIndex(s=>s.id===afterId);currentPreset.sections.splice(at<0?currentPreset.sections.length:at+1,0,clone.section);clone.lines.forEach(line=>{line.sectionId=id;line.muted=false;line.solo=false;currentPreset.lines.push(line);});saveToStorage();renderLines();showToast('Section pasted');}
+function deleteSection(id){const s=currentPreset.sections.find(x=>x.id===id);if(!s)return;if(!confirm('Delete '+s.name+' and all its lines?'))return;currentPreset.sections=currentPreset.sections.filter(x=>x.id!==id);currentPreset.lines=currentPreset.lines.filter(l=>l.sectionId!==id);if(!currentPreset.sections.length)currentPreset.sections=[{id:'section-'+Date.now(),name:'Section 1',repeat:1,muted:false,solo:false}];saveToStorage();renderLines();}
+function toggleLineMute(index){const l=currentPreset.lines[index];if(l){l.muted=!l.muted;saveToStorage();renderLines();}}
+function toggleLineSolo(index){const l=currentPreset.lines[index];if(l){l.solo=!l.solo;saveToStorage();renderLines();}}
+function setLineRepeat(index){const l=currentPreset.lines[index];if(!l)return;const n=Number(prompt('Repeat this line how many times? (1–16)',l.repeat||1));if(Number.isFinite(n)&&n>=1){l.repeat=Math.min(16,Math.floor(n));saveToStorage();renderLines();}}
 
 // ==================== ACTIONS ====================
 function showCreatePreset() {
@@ -787,7 +818,7 @@ function showCreatePreset() {
 function createPreset() {
   let name = document.getElementById('newPresetName').value.trim();
   if (!name) { showToast('Please enter a name'); return; }
-  let preset = {name:name, lines:[], bpm:120, instrument:'piano', performancePattern:'block', drumStyle:'off', drumVolume:75, pitch:0, sustain:50, reverb:30, ambient:20, backingVol:60, created:Date.now()};
+  let preset = {name:name, sections:[{id:'section-1',name:'Section 1',repeat:1,muted:false,solo:false}], lines:[], bpm:120, instrument:'piano', performancePattern:'block', drumStyle:'off', drumVolume:75, pitch:0, sustain:50, reverb:30, ambient:20, backingVol:60, created:Date.now()};
   presets.push(preset);
   saveToStorage();
   currentPresetIndex = presets.length - 1;
@@ -863,7 +894,8 @@ function deletePreset(idx) {
   showToast('Preset deleted');
 }
 
-function showAddLine(type) {
+function showAddLine(type, sectionId) {
+  activeSectionId = sectionId || (currentPreset.sections && currentPreset.sections[0] && currentPreset.sections[0].id) || 'section-1';
   editingLineType = type;
   editingLineIndex = currentPreset.lines.length;
   selectedChordsForLine = [];
@@ -992,8 +1024,10 @@ function clearSelectedChords() {
 
 function saveLine() {
   if (selectedChordsForLine.length === 0) { showToast('Select at least one chord'); return; }
-  let line = {
+  let previous = currentPreset.lines[editingLineIndex] || {};
+  let line = {...previous,
     type: editingLineType,
+    sectionId: previous.sectionId || activeSectionId || (currentPreset.sections[0] && currentPreset.sections[0].id) || 'section-1',
     chords: [...selectedChordsForLine],
     loops: [...selectedLoopsForLine]
   };
