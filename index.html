@@ -1183,14 +1183,25 @@ function togglePlay() {
   document.getElementById('playBtn').innerHTML = '⏸ Pause';
   document.getElementById('playerStatus').textContent = 'Playing...';
 
-  // Build indices
+  // Build playback order section-by-section, respecting mute, solo and repeat.
+  ensureSections(currentPreset);
   playMainIndices = [];
   playBackIndices = [];
-  currentPreset.lines.forEach(function(l, i) {
-    if (l.type === 'backing') playBackIndices.push(i);
-    else playMainIndices.push(i);
+  const anySectionSolo=currentPreset.sections.some(s=>s.solo);
+  const anyLineSolo=currentPreset.lines.some(l=>l.solo);
+  currentPreset.sections.forEach(section=>{
+    if(section.muted || (anySectionSolo && !section.solo)) return;
+    const sectionLines=currentPreset.lines.map((line,index)=>({line,index})).filter(x=>x.line.sectionId===section.id);
+    const activeLines=sectionLines.filter(x=>!x.line.muted && (!anyLineSolo || x.line.solo || section.solo));
+    const mains=activeLines.filter(x=>x.line.type!=='backing');
+    const backs=activeLines.filter(x=>x.line.type==='backing');
+    const mainList=mains.length?mains:activeLines;
+    for(let sr=0;sr<Math.max(1,Math.min(16,Number(section.repeat)||1));sr++){
+      mainList.forEach(x=>{for(let lr=0;lr<Math.max(1,Math.min(16,Number(x.line.repeat)||1));lr++)playMainIndices.push(x.index);});
+    }
+    backs.forEach(x=>playBackIndices.push(x.index));
   });
-  if (playMainIndices.length === 0) playMainIndices = currentPreset.lines.map(function(l, i) { return i; });
+  if(playMainIndices.length===0){showToast('No active main lines. Check section and line mute/solo settings.');return;}
 
   // Calculate total steps for progress
   totalSteps = 0;
@@ -1241,8 +1252,8 @@ function scheduler() {
     // Schedule main chord at precise audio time
     scheduleChord(freqs, nextNoteTime, chordDuration, false, currentInstrument);
 
-    // Schedule backing chords at same time
-    playBackIndices.forEach(function(bi) {
+    // Schedule backing chords belonging to this main line's section only.
+    playBackIndices.filter(bi=>currentPreset.lines[bi].sectionId===line.sectionId).forEach(function(bi) {
       let bline = currentPreset.lines[bi];
       if (bline.chords && bline.chords.length > 0) {
         let bChordIdx = playChordIdx % bline.chords.length;
