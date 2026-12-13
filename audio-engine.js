@@ -97,7 +97,7 @@
       const src=audioCtx.createBufferSource(), filter=audioCtx.createBiquadFilter(), gain=audioCtx.createGain();
       src.buffer=noiseBuffer();
       filter.type=type==='hat'?'highpass':'bandpass';
-      filter.frequency.value=type==='hat'?type==='open'?6500:8500:1900;
+      filter.frequency.value=type==='hat'?8500:type==='open'?6500:1900;
       filter.Q.value=type==='hat'?0.7:0.8;
       const length=type==='hat'?0.055:type==='open'?0.32:0.16;
       const peak=volume*(type==='hat'?0.085:type==='open'?0.13:0.2)*accent;
