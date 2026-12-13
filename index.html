@@ -312,7 +312,7 @@ Loop <span id="currentLoop">0</span> / <span id="totalLoop">0</span>
 <div class="modal-title">🎸 Select Instrument</div>
 <div class="instrument-select" id="instrumentList"></div>
 <div style="margin-top:14px"><label for="performancePattern" style="display:block;color:#aab2d5;font-size:.85rem;margin-bottom:6px">🎸 Instrument playing style</label><select id="performancePattern" onchange="setPerformancePattern(this.value)" style="width:100%;padding:11px;border-radius:8px;background:#10101d;color:#fff;border:1px solid #343454"><option value="block">Unmuted / full chord</option><option value="fingerpick">Fingerpicking</option><option value="arpeggio">Arpeggio</option><option value="alternate">Alternate picking</option><option value="travis">Travis-style alternating bass</option><option value="tremolo">Tremolo roll</option><option value="pinch">Pinched chord</option><option value="muted">Muted / short plucks</option><option value="strumDown">Down-strum</option><option value="strumUp">Up-strum</option><option value="legato">Legato / connected</option><option value="staccato">Staccato / detached</option><option value="palmMuted">Palm-muted pulse</option><option value="chop">Rhythmic chord chops</option></select><p style="color:#8992b5;font-size:.75rem;margin:6px 0">Playing styles adapt their timing and articulation to the selected instrument.</p></div>
-<div style="margin-top:14px"><label for="drumStyle" style="display:block;color:#aab2d5;font-size:.85rem;margin-bottom:6px">🥁 Drum groove / genre</label><select id="drumStyle" onchange="setDrumStyle(this.value)" style="width:100%;padding:11px;border-radius:8px;background:#10101d;color:#fff;border:1px solid #343454"><option value="off">No drums</option><option value="reggae">Reggae</option><option value="dub">Dub</option><option value="pop">Pop</option><option value="afro">Afrobeat</option><option value="indie">Indie</option><option value="folk">Folk</option><option value="rock">Rock</option><option value="rnb">R&amp;B</option><option value="hiphop">Hip-Hop</option><option value="worship">Gospel / Worship</option><option value="latin">Latin</option></select><p style="color:#8992b5;font-size:.75rem;margin:6px 0">Drum groove follows the preset tempo and is included in WAV export.</p></div>
+<div style="margin-top:14px"><label for="drumStyle" style="display:block;color:#aab2d5;font-size:.85rem;margin-bottom:6px">🥁 Drum groove / genre</label><select id="drumStyle" onchange="setDrumStyle(this.value)" style="width:100%;padding:11px;border-radius:8px;background:#10101d;color:#fff;border:1px solid #343454"><option value="off">No drums</option><option value="reggae">Reggae</option><option value="dub">Dub</option><option value="pop">Pop</option><option value="afro">Afrobeat</option><option value="indie">Indie</option><option value="folk">Folk</option><option value="rock">Rock</option><option value="rnb">R&amp;B</option><option value="hiphop">Hip-Hop</option><option value="worship">Gospel / Worship</option><option value="latin">Latin</option></select><p style="color:#8992b5;font-size:.75rem;margin:6px 0">Drum groove follows the preset tempo and is included in WAV export.</p><label for="drumVolume" style="display:block;color:#aab2d5;font-size:.82rem;margin:10px 0 4px">🥁 Drum level <span id="drumVolumeDisplay">75%</span></label><input id="drumVolume" type="range" min="0" max="100" value="75" oninput="setDrumVolume(this.value)" style="width:100%"></div>
 <div id="instrumentLoadStatus" role="status" aria-live="polite" style="margin-top:12px;padding:10px;border-radius:8px;background:#10101d;color:#aab2d5;font-size:.85rem">Choose an instrument. Samples load when you press Play; the first download needs internet.</div>
 <div class="btn-group">
 <button class="btn btn-success" onclick="closeModal('instrumentModal')">Done</button>
@@ -818,6 +818,10 @@ function loadEditor() {
   if (patternControl) patternControl.value = currentPreset.performancePattern || 'block';
   const drumControl = document.getElementById('drumStyle');
   if (drumControl) drumControl.value = currentPreset.drumStyle || 'off';
+  const drumVolumeControl = document.getElementById('drumVolume');
+  if (drumVolumeControl) drumVolumeControl.value = currentPreset.drumVolume ?? 75;
+  const drumVolumeDisplay = document.getElementById('drumVolumeDisplay');
+  if (drumVolumeDisplay) drumVolumeDisplay.textContent = (currentPreset.drumVolume ?? 75) + '%';
   sustainLevel = (currentPreset.sustain || 50) / 100;
   reverbLevel = (currentPreset.reverb || 30) / 100;
   ambientLevel = (currentPreset.ambient || 20) / 100;
@@ -1028,6 +1032,13 @@ function setDrumStyle(style) {
   currentPreset.drumStyle = allowed.includes(style) ? style : 'off';
   saveToStorage();
   showToast(currentPreset.drumStyle === 'off' ? 'Drums off' : 'Drum groove: ' + currentPreset.drumStyle);
+}
+function setDrumVolume(value) {
+  if (!currentPreset) return;
+  currentPreset.drumVolume = Math.max(0, Math.min(100, Number(value) || 0));
+  const display = document.getElementById('drumVolumeDisplay');
+  if (display) display.textContent = currentPreset.drumVolume + '%';
+  saveToStorage();
 }
 
 function getInstrumentOptions(selected) {
