@@ -1416,13 +1416,22 @@ async function exportAudio() {
   const sampleRate = 44100;
   const beatDuration = 60 / (preset.bpm || 120);
   const lines = preset.lines;
+  ensureSections(preset);
   const mainIndices = [];
   const backIndices = [];
-  lines.forEach((line, index) => {
-    if (line.type === 'backing') backIndices.push(index);
-    else mainIndices.push(index);
+  const anySectionSolo=preset.sections.some(s=>s.solo);
+  const anyLineSolo=lines.some(l=>l.solo);
+  preset.sections.forEach(section=>{
+    if(section.muted || (anySectionSolo && !section.solo)) return;
+    const sectionLines=lines.map((line,index)=>({line,index})).filter(x=>x.line.sectionId===section.id && !x.line.muted && (!anyLineSolo || x.line.solo || section.solo));
+    const mains=sectionLines.filter(x=>x.line.type!=='backing');
+    const backs=sectionLines.filter(x=>x.line.type==='backing');
+    const mainList=mains.length?mains:sectionLines;
+    for(let sr=0;sr<Math.max(1,Math.min(16,Number(section.repeat)||1));sr++){
+      mainList.forEach(x=>{for(let lr=0;lr<Math.max(1,Math.min(16,Number(x.line.repeat)||1));lr++)mainIndices.push(x.index);});
+    }
+    backs.forEach(x=>backIndices.push(x.index));
   });
-  if (!mainIndices.length) lines.forEach((line, index) => mainIndices.push(index));
   const chordEvents = [];
   let cursor = 0;
   mainIndices.forEach(mi => {
@@ -1434,7 +1443,7 @@ async function exportAudio() {
       const chordDuration = beatDuration * 2 * durationScale;
       for (let loop = 0; loop < count; loop++) {
         chordEvents.push({chord, time:cursor, duration:chordDuration, backing:false, chordIndex:ci, instrumentKey:preset.instrument || 'piano'});
-        backIndices.forEach(bi => {
+        backIndices.filter(bi=>lines[bi].sectionId===line.sectionId).forEach(bi => {
           const backingLine = lines[bi];
           if (backingLine.chords && backingLine.chords.length) {
             const backingChord = backingLine.chords[ci % backingLine.chords.length];
